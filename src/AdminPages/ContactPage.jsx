@@ -16,7 +16,8 @@ import {
   Eye,
   Trash2,
 } from 'lucide-react';
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 import { adminApi } from "../api/adminApi";
 
 const statusConfig = {
@@ -172,9 +173,18 @@ function ContactPage() {
   };
 
   const handleDelete = async (contactId) => {
-    if (!window.confirm("Are you sure you want to delete this message?")) {
-      return;
-    }
+    const result = await Swal.fire({
+      title: "Delete Message?",
+      text: "Are you sure you want to delete this contact message?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
 
     try {
       setLoading(true);

@@ -18,7 +18,8 @@ import {
   Package,
   Eye,
 } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 
 // Stat Card Component
 const statColorMap = {
@@ -388,10 +389,28 @@ const CarouselPage = () => {
 
   // Handle delete
   const handleDelete = async (id) => {
-    if (!window.confirm("Delete this banner?")) return;
+    const result = await Swal.fire({
+      title: "Delete Banner?",
+      text: "Are you sure you want to delete this promotional banner?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       setLoading(true);
       await adminApi.deleteBanner(id);
+      Swal.fire({
+        title: "Deleted!",
+        text: "Banner deleted successfully.",
+        icon: "success",
+        confirmButtonColor: "#10b981",
+      });
       toast.success("Banner deleted");
       fetchBanners();
     } catch (err) {

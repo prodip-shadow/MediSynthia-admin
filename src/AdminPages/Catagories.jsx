@@ -7,7 +7,8 @@ import {
   Image as ImageIcon, X, Folder, Upload, CheckCircle,
   AlertCircle, Package
 } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 
 const StatCard = ({ title, value }) => (
   <div className="bg-white p-4 rounded-xl shadow-sm flex flex-col items-center hover:shadow-lg transition-all duration-300">
@@ -295,10 +296,28 @@ const Catagories = () => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this category?")) return;
+    const result = await Swal.fire({
+      title: "Delete Category?",
+      text: "Are you sure you want to delete this category? All subcategories under it may be affected.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       const response = await adminApi.deleteCategory(id);
       if (response.data.success || response.data.message) {
+        Swal.fire({
+          title: "Deleted!",
+          text: "Category deleted successfully.",
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
         toast.success("Category deleted successfully");
         fetchCategories();
       }
@@ -391,6 +410,24 @@ const Catagories = () => {
 
   return (
     <section className="mx-auto mt-6 px-4">
+      {/* Category / SubCategory Tabs */}
+      <div className="flex items-center gap-2 mb-4 bg-gray-100 p-1.5 rounded-xl w-fit">
+        <button
+          className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-emerald-700 shadow-sm"
+        >
+          Categories
+        </button>
+        <button
+          onClick={() => navigate('/sub-category')}
+          className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:text-emerald-700 hover:bg-white/50 transition flex items-center gap-1.5"
+        >
+          <span>Subcategories</span>
+          <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-bold">
+            Add / View
+          </span>
+        </button>
+      </div>
+
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -426,18 +463,24 @@ const Catagories = () => {
             )}
           </form>
 
-          <div className="flex justify-between items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <button
               onClick={() => { resetForm(); setIsModalOpen(true); }}
-              className="flex items-center gap-2 bg-white hover:bg-gray-100 text-emerald-600 px-4 py-2 rounded-lg transition shadow-sm"
+              className="flex items-center gap-1.5 bg-white hover:bg-gray-100 text-emerald-700 font-bold px-3.5 py-2 rounded-lg transition shadow-sm text-sm"
             >
               <Plus size={18} /> Add Category
             </button>
             <button
-              onClick={fetchCategories}
-              className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
+              onClick={() => navigate('/sub-category')}
+              className="flex items-center gap-1.5 bg-emerald-900/60 hover:bg-emerald-900 text-white font-semibold px-3.5 py-2 rounded-lg transition shadow-sm border border-emerald-400/40 text-sm"
             >
-              <RefreshCcw size={16} /> <span className="text-sm">Refresh</span>
+              <span>Manage Subcategories &rarr;</span>
+            </button>
+            <button
+              onClick={fetchCategories}
+              className="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition text-sm"
+            >
+              <RefreshCcw size={16} /> <span>Refresh</span>
             </button>
           </div>
         </div>

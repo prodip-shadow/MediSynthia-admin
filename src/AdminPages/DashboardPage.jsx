@@ -13,6 +13,10 @@ import {
   MessageCircle,
   Shield,
   Building,
+  Store,
+  Ticket,
+  FileSpreadsheet,
+  FileCheck,
 } from "lucide-react";
 
 import { motion } from "framer-motion";
@@ -40,6 +44,10 @@ const Dashboard = () => {
   const [adminCount, setAdminCount] = useState(0);
   const [supplierCount, setSupplierCount] = useState(0);
   const [genericCount, setGenericCount] = useState(0);
+  const [retailerCount, setRetailerCount] = useState(0);
+  const [couponCount, setCouponCount] = useState(0);
+  const [requisitionCount, setRequisitionCount] = useState(0);
+  const [medAppCount, setMedAppCount] = useState(0);
 
   const [loading, setLoading] = useState(true);
 
@@ -247,6 +255,34 @@ const Dashboard = () => {
     setSalesData(mockSales);
     setOrdersData(mockSales);
 
+    const fetchRetailers = async () => {
+      try {
+        const res = await adminApi.getRetailers({ page: 1, limit: 1 });
+        setRetailerCount(res.data?.pagination?.total || 0);
+      } catch (error) {}
+    };
+
+    const fetchCoupons = async () => {
+      try {
+        const res = await adminApi.getCoupons({ page: 1, limit: 1 });
+        setCouponCount(res.data?.pagination?.total || res.data?.coupons?.length || 0);
+      } catch (error) {}
+    };
+
+    const fetchRequisitions = async () => {
+      try {
+        const res = await adminApi.getRequisitions({ page: 1, limit: 1 });
+        setRequisitionCount(res.data?.pagination?.total || 0);
+      } catch (error) {}
+    };
+
+    const fetchMedApps = async () => {
+      try {
+        const res = await adminApi.getMedicineApplications({ page: 1, limit: 1 });
+        setMedAppCount(res.data?.pagination?.total || 0);
+      } catch (error) {}
+    };
+
     // Fetch all data and set loading to false when done
     Promise.all([
       fetchUsers(),
@@ -260,6 +296,10 @@ const Dashboard = () => {
       fetchAdminStats(),
       fetchSuppliers(),
       fetchGenerics(),
+      fetchRetailers(),
+      fetchCoupons(),
+      fetchRequisitions(),
+      fetchMedApps(),
     ]).finally(() => {
       setLoading(false);
     });
@@ -355,6 +395,34 @@ const Dashboard = () => {
       icon: <MessageCircle className="w-6 h-6 sm:w-7 sm:h-7" />,
       color: "bg-gradient-to-tr from-cyan-500 to-cyan-400",
       navigate: () => navigate("/contact"),
+    },
+    {
+      title: "Retailers & Stores",
+      value: retailerCount,
+      icon: <Store className="w-6 h-6 sm:w-7 sm:h-7" />,
+      color: "bg-gradient-to-tr from-teal-600 to-emerald-500",
+      navigate: () => navigate("/retailers"),
+    },
+    {
+      title: "B2B Requisitions",
+      value: requisitionCount,
+      icon: <FileSpreadsheet className="w-6 h-6 sm:w-7 sm:h-7" />,
+      color: "bg-gradient-to-tr from-cyan-600 to-teal-500",
+      navigate: () => navigate("/requisitions"),
+    },
+    {
+      title: "Active Coupons",
+      value: couponCount,
+      icon: <Ticket className="w-6 h-6 sm:w-7 sm:h-7" />,
+      color: "bg-gradient-to-tr from-emerald-600 to-green-500",
+      navigate: () => navigate("/coupons"),
+    },
+    {
+      title: "Medicine Applications",
+      value: medAppCount,
+      icon: <FileCheck className="w-6 h-6 sm:w-7 sm:h-7" />,
+      color: "bg-gradient-to-tr from-purple-600 to-indigo-500",
+      navigate: () => navigate("/medicine-applications"),
     },
     {
       title: "Generic Count",

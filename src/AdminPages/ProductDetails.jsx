@@ -1,12 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { adminApi, API_URL } from '../api/adminApi';
-import toast from 'react-hot-toast';
+import { toast } from 'react-toastify';
+import Swal from 'sweetalert2';
 import { motion } from 'framer-motion';
 import { 
   ArrowLeft, Building, Tag, Tag as TagIcon, DollarSign, 
   Package, FileText, AlertTriangle, CheckCircle, XCircle,
-  RefreshCcw, Edit, Trash2, Percent, TrendingDown, Store
+  RefreshCcw, Edit, Trash2, Percent, TrendingDown, Store, Globe, UserCheck
 } from 'lucide-react';
 
 // Parse formatted text to HTML (for description field only)
@@ -195,9 +196,18 @@ const ProductDetails = () => {
   };
 
   const handleDeleteComment = async (commentId) => {
-    if (!window.confirm('Are you sure you want to delete this comment?')) {
-      return;
-    }
+    const result = await Swal.fire({
+      title: 'Delete Comment?',
+      text: 'Are you sure you want to delete this customer comment?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#6b7280',
+      confirmButtonText: 'Yes, Delete',
+      cancelButtonText: 'Cancel',
+    });
+
+    if (!result.isConfirmed) return;
 
     try {
       const res = await adminApi.deleteComment(commentId);
@@ -266,14 +276,32 @@ const ProductDetails = () => {
             <Edit className="w-4 h-4" /> Edit
           </button>
           <button
-            onClick={() => {
-              if (window.confirm('Are you sure you want to delete this product?')) {
-                adminApi.deleteProduct(id).then(() => {
+            onClick={async () => {
+              const result = await Swal.fire({
+                title: 'Delete Product?',
+                text: 'Are you sure you want to permanently delete this product? This action cannot be undone.',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#6b7280',
+                confirmButtonText: 'Yes, Delete',
+                cancelButtonText: 'Cancel',
+              });
+
+              if (result.isConfirmed) {
+                try {
+                  await adminApi.deleteProduct(id);
+                  Swal.fire({
+                    title: 'Deleted!',
+                    text: 'Product deleted successfully',
+                    icon: 'success',
+                    confirmButtonColor: '#10b981',
+                  });
                   toast.success('Product deleted successfully');
                   navigate('/products-list');
-                }).catch(err => {
+                } catch (err) {
                   toast.error(err?.response?.data?.message || 'Failed to delete product');
-                });
+                }
               }
             }}
             className="flex items-center gap-2 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl transition-all duration-200 font-medium shadow-md hover:shadow-lg"
@@ -489,6 +517,55 @@ const ProductDetails = () => {
                   </p>
                 </div>
               )}
+
+              {/* Sourcing, Editor Audit & Dynamic SEO (Criteria 16 & 28) */}
+              <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                {/* Editor & Sourcing Info */}
+                <div className="bg-gray-50 p-4 rounded-xl border border-gray-200 space-y-2">
+                  <h3 className="flex items-center gap-2 font-bold text-gray-800 text-xs uppercase tracking-wider">
+                    <UserCheck className="w-4 h-4 text-emerald-600" /> Database Audit & Editor Info
+                  </h3>
+                  <div className="text-xs text-gray-600 space-y-1">
+                    <p>
+                      <span className="text-gray-400">Added/Edited By: </span>
+                      <strong className="text-gray-900">
+                        {product.editor || product.updatedBy || 'Central Admin'}
+                      </strong>
+                    </p>
+                    <p>
+                      <span className="text-gray-400">Store Sourcing: </span>
+                      <strong className="text-gray-900">
+                        {product.storeOwner ? `${product.storeOwner.storeName || 'External Store'}` : 'MediSynthia Central Inventory'}
+                      </strong>
+                    </p>
+                    <p>
+                      <span className="text-gray-400">Created At: </span>
+                      <span>{new Date(product.createdAt || Date.now()).toLocaleDateString()}</span>
+                    </p>
+                  </div>
+                </div>
+
+                {/* Dynamic SEO Card */}
+                <div className="bg-cyan-50/50 p-4 rounded-xl border border-cyan-200 space-y-2">
+                  <h3 className="flex items-center gap-2 font-bold text-cyan-900 text-xs uppercase tracking-wider">
+                    <Globe className="w-4 h-4 text-cyan-600" /> Dynamic SEO Metadata
+                  </h3>
+                  <div className="text-xs text-gray-600 space-y-1">
+                    <p>
+                      <span className="text-gray-400">Meta Title: </span>
+                      <span className="font-medium text-gray-900">
+                        {product.metaTitle || `${product.productName} - Buy Online | MediSynthia`}
+                      </span>
+                    </p>
+                    <p>
+                      <span className="text-gray-400">Meta Description: </span>
+                      <span className="text-gray-700 line-clamp-2">
+                        {product.metaDescription || product.productDescription?.slice(0, 120) || 'Verified medicine online at best price on MediSynthia.'}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>

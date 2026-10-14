@@ -17,6 +17,8 @@ import {
   AlertTriangle 
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { toast as toastify } from "react-toastify";
+import Swal from "sweetalert2";
 
 const StatCard = ({ title, value }) => (
   <div className="bg-white p-4 rounded-xl shadow-sm flex flex-col items-center hover:shadow-lg transition">
@@ -175,25 +177,39 @@ const AdminListPage = () => {
   // Toggle admin active/deactivated status
   const handleToggleAdminStatus = async (adminId, shouldBlock) => {
     if (!isSuperAdmin) {
-      toast.error("Access denied. Only Super Admin can change admin status.");
+      toastify.error("Access denied. Only Super Admin can change admin status.");
       return;
     }
 
     const target = admins.find(a => a._id === adminId);
     if (isSelfAdmin(target)) {
-      toast.error("Super Admin cannot deactivate or block their own account.");
+      toastify.error("Super Admin cannot deactivate or block their own account.");
       return;
     }
+
+    const actionText = shouldBlock ? "deactivate / block" : "activate / unblock";
+    const result = await Swal.fire({
+      title: `Confirm ${shouldBlock ? "Deactivation" : "Activation"}`,
+      text: `Are you sure you want to ${actionText} admin account "${target?.username || target?.email}"?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: shouldBlock ? "#ef4444" : "#10b981",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: shouldBlock ? "Yes, Deactivate" : "Yes, Activate",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
 
     try { 
       if (shouldBlock) await adminApi.blockAdmin(adminId); 
       else await adminApi.unblockAdmin(adminId); 
       setAdmins(prev => prev.map(a => a._id === adminId ? { ...a, isBlocked: shouldBlock } : a)); 
-      toast.success(shouldBlock ? "Admin deactivated/blocked" : "Admin activated/unblocked"); 
+      toastify.success(shouldBlock ? "Admin deactivated/blocked successfully" : "Admin activated/unblocked successfully"); 
       fetchStats(); 
     } 
     catch (error) { 
-      toast.error(error.response?.data?.message || "Failed to update status"); 
+      toastify.error(error.response?.data?.message || "Failed to update status"); 
       fetchAdmins(); 
     }
   };
@@ -259,7 +275,7 @@ const AdminListPage = () => {
   const handleConfirmDelete2FA = async () => {
     const otpValue = deleteOtp.join("").trim();
     if (otpValue.length !== 6) {
-      return toast.error("Please enter the complete 6-digit OTP code");
+      return toastify.error("Please enter the complete 6-digit OTP code");
     }
 
     setDeleteLoading(true);
@@ -271,16 +287,22 @@ const AdminListPage = () => {
       });
 
       if (res.data?.success) {
-        toast.success(res.data.message || "Admin deleted permanently!");
+        Swal.fire({
+          title: "Admin Deleted!",
+          text: `Admin account "${deleteTargetAdmin?.username || deleteTargetAdmin?.email}" has been permanently deleted with 2FA verification.`,
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
+        toastify.success(res.data.message || "Admin deleted permanently!");
         setAdmins(prev => prev.filter(a => a._id !== deleteTargetAdmin._id));
         if (selectedAdmin?._id === deleteTargetAdmin._id) setSelectedAdmin(null);
         closeDeleteModal();
         fetchStats();
       } else {
-        toast.error(res.data?.message || "Failed to delete admin");
+        toastify.error(res.data?.message || "Failed to delete admin");
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Incorrect OTP or operation failed");
+      toastify.error(err.response?.data?.message || "Incorrect OTP or operation failed");
     } finally {
       setDeleteLoading(false);
     }

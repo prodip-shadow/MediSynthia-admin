@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { adminApi, API_URL } from '../api/adminApi';
-import toast from 'react-hot-toast';
+import { toast } from 'react-toastify';
+import Swal from 'sweetalert2';
 import { motion } from 'framer-motion';
 import { 
   ArrowLeft, FileText, Calendar, CheckCircle, XCircle, Clock,
@@ -86,7 +87,18 @@ const UserPrescriptionPage = () => {
   };
 
   const handleDeletePrescription = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this prescription?')) return;
+    const result = await Swal.fire({
+      title: 'Delete Prescription?',
+      text: 'Are you sure you want to delete this prescription?',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#6b7280',
+      confirmButtonText: 'Yes, Delete',
+      cancelButtonText: 'Cancel',
+    });
+
+    if (!result.isConfirmed) return;
     
     try {
       await adminApi.deletePrescription(id);

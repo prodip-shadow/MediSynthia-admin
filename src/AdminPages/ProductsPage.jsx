@@ -8,6 +8,8 @@ import {
   Plus, X, Image as ImageIcon, Package
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { toast as toastify } from "react-toastify";
+import Swal from "sweetalert2";
 import CreateProductForm from "../components/CreateProductForm";
 
 const statColorMap = {
@@ -156,15 +158,33 @@ const ProductsPage = () => {
   }, [search, fetchProduct]);
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Delete this product?")) return;
+    const result = await Swal.fire({
+      title: "Delete Product?",
+      text: "Are you sure you want to permanently delete this product? This action cannot be undone.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       setLoading(true);
       await adminApi.deleteProduct(id);
-      toast.success("Product deleted");
-      fetchProduct(); // Fixed: was fetchProducts
+      Swal.fire({
+        title: "Deleted!",
+        text: "Product deleted successfully.",
+        icon: "success",
+        confirmButtonColor: "#10b981",
+      });
+      toastify.success("Product deleted successfully");
+      fetchProduct();
     } catch (err) {
       console.error("Delete failed", err?.response || err);
-      toast.error("Failed to delete product");
+      toastify.error("Failed to delete product");
     } finally {
       setLoading(false);
     }

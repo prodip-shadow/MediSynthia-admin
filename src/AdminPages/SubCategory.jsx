@@ -7,7 +7,8 @@ import {
   Image as ImageIcon, X, Folder, Upload, CheckCircle,
   AlertCircle, ChevronDown, Package
 } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 
 const StatCard = ({ title, value }) => (
   <div className="bg-white p-4 rounded-xl shadow-sm flex flex-col items-center hover:shadow-lg transition-all duration-300">
@@ -355,10 +356,28 @@ const SubCategory = () => {
   }, [formData]);
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this subcategory?")) return;
+    const result = await Swal.fire({
+      title: "Delete Subcategory?",
+      text: "Are you sure you want to delete this subcategory?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       const response = await adminApi.deleteSubCategory(id);
       if (response.data.success || response.data.message) {
+        Swal.fire({
+          title: "Deleted!",
+          text: "Subcategory deleted successfully.",
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
         toast.success("Subcategory deleted successfully");
         fetchSubCategories();
       }
@@ -463,6 +482,24 @@ const SubCategory = () => {
 
   return (
     <section className="mx-auto mt-6 px-4">
+      {/* Category / SubCategory Tabs */}
+      <div className="flex items-center gap-2 mb-4 bg-gray-100 p-1.5 rounded-xl w-fit">
+        <button
+          onClick={() => navigate('/catagories')}
+          className="px-4 py-2 rounded-lg text-sm font-semibold text-gray-600 hover:text-indigo-700 hover:bg-white/50 transition"
+        >
+          Categories
+        </button>
+        <button
+          className="px-4 py-2 rounded-lg text-sm font-bold bg-white text-indigo-700 shadow-sm flex items-center gap-1.5"
+        >
+          <span>Subcategories</span>
+          <span className="text-xs bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-full font-bold">
+            Active
+          </span>
+        </button>
+      </div>
+
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}

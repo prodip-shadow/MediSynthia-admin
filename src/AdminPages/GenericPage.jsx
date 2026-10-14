@@ -6,7 +6,8 @@ import {
   Loader2, Search, RefreshCcw, Plus, Edit, Trash2,
   X, Pill, CheckCircle, Package
 } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 
 const Modal = ({ isOpen, onClose, title, children, size = "md" }) => {
   if (!isOpen) return null;
@@ -175,10 +176,28 @@ const GenericPage = () => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this generic?")) return;
+    const result = await Swal.fire({
+      title: "Delete Generic?",
+      text: "Are you sure you want to delete this generic medicine composition?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       const response = await adminApi.deleteGeneric(id);
       if (response.data.success || response.data.message) {
+        Swal.fire({
+          title: "Deleted!",
+          text: "Generic deleted successfully.",
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
         toast.success("Generic deleted successfully");
         fetchGenerics();
       }

@@ -7,7 +7,8 @@ import {
   CheckCircle, XCircle, Clock, Trash2, User, Mail,
   Calendar, Lock, Package, AlertCircle, Loader2, ChevronDown
 } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 import { useAuth } from "../hooks/useAuth";
 
 // Status configuration
@@ -209,10 +210,28 @@ const PrescriptionListPage = () => {
 
   // Handle delete
   const handleDelete = async (id) => {
-    if (!window.confirm("Delete this prescription?")) return;
+    const result = await Swal.fire({
+      title: "Delete Prescription?",
+      text: "Are you sure you want to permanently delete this prescription?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       setLoading(true);
       await adminApi.deletePrescription(id);
+      Swal.fire({
+        title: "Deleted!",
+        text: "Prescription deleted successfully.",
+        icon: "success",
+        confirmButtonColor: "#10b981",
+      });
       toast.success("Prescription deleted");
       fetchPrescriptions();
     } catch (err) {

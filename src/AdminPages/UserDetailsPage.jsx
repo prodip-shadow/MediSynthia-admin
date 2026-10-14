@@ -2,7 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { adminApi } from '../api/adminApi';
-import toast from 'react-hot-toast';
+import { toast } from 'react-toastify';
+import Swal from 'sweetalert2';
 import { motion } from 'framer-motion';
 import {
   ArrowLeft, User, Mail, Phone, MapPin, Calendar,
@@ -98,10 +99,21 @@ const UserDetailsPage = () => {
 
         <div className="flex gap-2">
           <button
-            onClick={() => {
+            onClick={async () => {
               // Toggle block/unblock
               const action = user.isBlocked ? 'unblock' : 'block';
-              if (window.confirm(`Are you sure you want to ${action} this user?`)) {
+              const result = await Swal.fire({
+                title: `${user.isBlocked ? 'Unblock' : 'Block'} User?`,
+                text: `Are you sure you want to ${action} ${user.username || user.email || 'this user'}?`,
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: user.isBlocked ? '#10b981' : '#ef4444',
+                cancelButtonColor: '#6b7280',
+                confirmButtonText: `Yes, ${action}`,
+                cancelButtonText: 'Cancel',
+              });
+
+              if (result.isConfirmed) {
                 const apiCall = user.isBlocked ? adminApi.unblockUser(userId) : adminApi.blockUser(userId);
                 apiCall.then(() => {
                   toast.success(`User ${action}ed successfully`);

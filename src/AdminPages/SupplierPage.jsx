@@ -7,7 +7,8 @@ import {
   Loader2, Search, RefreshCcw, Plus, Edit, Trash2,
   Image as ImageIcon, X, Building, Upload, CheckCircle, Package
 } from "lucide-react";
-import toast from "react-hot-toast";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
 
 const StatCard = ({ title, value }) => (
   <div className="bg-white p-4 rounded-xl shadow-sm flex flex-col items-center hover:shadow-lg transition-all duration-300">
@@ -292,10 +293,28 @@ const SupplierPage = () => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm("Are you sure you want to delete this supplier?")) return;
+    const result = await Swal.fire({
+      title: "Delete Supplier / Manufacturer?",
+      text: "Are you sure you want to delete this pharmaceutical supplier company?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       const response = await adminApi.deleteSupplier(id);
       if (response.data.success || response.data.message) {
+        Swal.fire({
+          title: "Deleted!",
+          text: "Supplier deleted successfully.",
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
         toast.success("Supplier deleted successfully");
         fetchSuppliers();
       }

@@ -1,5 +1,7 @@
 import { BrowserRouter } from "react-router-dom";
 import { Toaster } from "react-hot-toast";
+import { ToastContainer } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 import AdminNavbar from "./components/Navbar.jsx";
 import AdminFooter from "./components/Footer.jsx";
@@ -13,6 +15,7 @@ function App() {
       }}>
       <div className="flex flex-col min-h-screen">
         <Toaster position="top-right" reverseOrder={false} />
+        <ToastContainer position="top-right" autoClose={3000} theme="colored" />
         <AdminNavbar />
         <main className="flex-grow pt-[64px] px-4 sm:px-6">
           <AdminAppRoutes />

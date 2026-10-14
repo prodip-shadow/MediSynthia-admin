@@ -4,6 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { adminApi } from "../api/adminApi";
 import { Loader2, Search, RefreshCcw, Users, Shield, ShieldOff, ShoppingCart, X, DollarSign, Calendar, Package, Eye } from "lucide-react";
 import toast from "react-hot-toast";
+import { toast as toastify } from "react-toastify";
+import Swal from "sweetalert2";
 
 // Status configuration for orders
 const orderStatusConfig = {
@@ -221,6 +223,20 @@ const UserListPage = () => {
   };
 
   const handleToggleUserStatus = async (userId, shouldBlock) => {
+    const action = shouldBlock ? "block" : "unblock";
+    const result = await Swal.fire({
+      title: `${shouldBlock ? "Block" : "Unblock"} User?`,
+      text: `Are you sure you want to ${action} this user?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: shouldBlock ? "#ef4444" : "#10b981",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: `Yes, ${action}`,
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       if (shouldBlock) {
         await adminApi.blockUser(userId);
@@ -234,9 +250,9 @@ const UserListPage = () => {
           user._id === userId ? { ...user, isBlocked: shouldBlock } : user
         )
       );
-      toast.success(shouldBlock ? "User blocked successfully" : "User unblocked successfully");
+      toastify.success(shouldBlock ? "User blocked successfully" : "User unblocked successfully");
     } catch (error) {
-      toast.error("Failed to update user status");
+      toastify.error("Failed to update user status");
       fetchUsers(); // Refresh to get original state
     }
   };
