@@ -438,6 +438,12 @@ export const adminApi = {
   },
   getChallanDetails: (challanNumber) =>
     apiClient.get(`/api/requisition/challan/${challanNumber}`),
+  fulfillRequisitionByAdmin: (id, data) =>
+    apiClient.post(`/api/requisition/admin/fulfill/${id}`, data),
+  deleteRequisition: (id) =>
+    apiClient.delete(`/api/requisition/${id}`),
+  updateRequisition: (id, data) =>
+    apiClient.put(`/api/requisition/${id}`, data),
 
   // Update order items & shipping address (Admin)
   updateOrderByAdmin: (data) => apiClient.put("/order/admin/update-order", data),

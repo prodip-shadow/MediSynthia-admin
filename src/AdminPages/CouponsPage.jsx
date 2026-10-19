@@ -100,7 +100,7 @@ export default function CouponsPage() {
     setFormData({
       code: coupon.code,
       discountType: coupon.discountType || "percentage",
-      discountAmount: coupon.discountAmount || "",
+      discountAmount: coupon.discountAmount ?? coupon.discountValue ?? "",
       minOrderAmount: coupon.minOrderAmount || "0",
       maxDiscountAmount: coupon.maxDiscountAmount || "",
       expiryDate: coupon.expiryDate ? coupon.expiryDate.split("T")[0] : "",
@@ -112,15 +112,17 @@ export default function CouponsPage() {
 
   const handleFormSubmit = async (e) => {
     e.preventDefault();
-    if (!formData.code.trim() || !formData.discountAmount) {
-      return toast.error("Please fill in coupon code and discount amount");
+    if (!formData.code.trim() || !formData.discountAmount || !formData.expiryDate) {
+      return toast.error("Please fill in coupon code, discount amount, and expiry date");
     }
 
     try {
       setSubmitting(true);
       const payload = {
         code: formData.code.toUpperCase().trim(),
+        description: formData.description?.trim() || "",
         discountType: formData.discountType,
+        discountValue: Number(formData.discountAmount),
         discountAmount: Number(formData.discountAmount),
         minOrderAmount: Number(formData.minOrderAmount) || 0,
         maxDiscountAmount: formData.maxDiscountAmount ? Number(formData.maxDiscountAmount) : null,
@@ -309,9 +311,9 @@ export default function CouponsPage() {
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-emerald-600">
                       {c.discountType === "percentage" ? (
-                        <span>{c.discountAmount}% OFF</span>
+                        <span>{c.discountValue ?? c.discountAmount}% OFF</span>
                       ) : (
-                        <span>৳{c.discountAmount} Flat OFF</span>
+                        <span>৳{c.discountValue ?? c.discountAmount} Flat OFF</span>
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-xs text-gray-600">
@@ -501,10 +503,12 @@ export default function CouponsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
-                      Expiry Date
+                      Expiry Date *
                     </label>
                     <input
                       type="date"
+                      required
+                      min={new Date().toISOString().split("T")[0]}
                       value={formData.expiryDate}
                       onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
                       className="w-full p-2.5 border border-gray-200 rounded-lg focus:ring-2 focus:ring-emerald-500"
