@@ -23,14 +23,9 @@ const UserDetailsPage = () => {
     const loadUser = async () => {
       try {
         setLoading(true);
-        // For now, we'll fetch all users and find the specific one
-        // In production, you should add a getUserById endpoint to adminApi
-        const res = await adminApi.getUsers(1, 100);
-        const users = res?.data?.data || [];
-        const foundUser = users.find(u => u._id === userId);
-
-        if (foundUser) {
-          setUser(foundUser);
+        const res = await adminApi.getUserById(userId);
+        if (res?.data?.success && res?.data?.data) {
+          setUser(res.data.data);
         } else {
           toast.error('User not found');
         }

@@ -304,6 +304,7 @@ const ProductsPage = () => {
                 <th className="px-6 py-4 text-left font-semibold">Image</th>
                 <th className="px-6 py-4 text-left font-semibold">Product</th>
                 <th className="px-6 py-4 text-left font-semibold">Price</th>
+                <th className="px-6 py-4 text-left font-semibold">Audit / Editor</th>
                 <th className="px-6 py-4 text-left font-semibold">Actions</th>
                 <th className="px-6 py-4 text-left font-semibold">Status</th>
                 <th className="px-6 py-4 text-left font-semibold">Details</th>
@@ -312,7 +313,7 @@ const ProductsPage = () => {
             <tbody className="divide-y divide-gray-100">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="text-center py-20 text-gray-400">
+                  <td colSpan="8" className="text-center py-20 text-gray-400">
                     <Package className="mx-auto w-12 h-12 mb-2 opacity-20" />
                     No products found.
                   </td>
@@ -347,6 +348,20 @@ const ProductsPage = () => {
                           )}
                         </div>
                       ) : `৳${p.productPrice || 0}`}
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="text-xs text-gray-700">
+                        <span className="text-gray-400">Created: </span>
+                        <span className="font-semibold text-gray-800">
+                          {p.storeOwner?.shopName ? `${p.storeOwner.shopName} (Retailer)` : (p.createdBy?.username || p.createdBy?.name || "Central Admin")}
+                        </span>
+                      </div>
+                      {(p.updatedBy || p.storeOwner) && (
+                        <div className="text-[11px] text-gray-500">
+                          <span className="text-gray-400">Updated: </span>
+                          <span>{p.updatedBy?.username || p.updatedBy?.name || (p.storeOwner ? `${p.storeOwner.shopName} (Retailer)` : "Central Admin")}</span>
+                        </div>
+                      )}
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex gap-3">

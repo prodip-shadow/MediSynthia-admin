@@ -20,10 +20,15 @@ import {
   Sparkles,
   ShieldCheck,
   FileCheck,
+  Bell,
+  Mail,
+  Building2,
+  CheckCheck,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "../contexts/ThemeContext.jsx";
 import { useAuth } from "../hooks/useAuth.js";
+import { adminApi } from "../api/adminApi.js";
 import Swal from "sweetalert2";
 
 export default function AdminNavbar() {
@@ -35,6 +40,13 @@ export default function AdminNavbar() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const moreRef = useRef(null);
 
+  // Notification states
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [isNotifOpen, setIsNotifOpen] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(false);
+  const notifRef = useRef(null);
+
   const { isAuthenticated, admin, logout } = useAuth();
   const adminName =
     admin?.username || admin?.name || localStorage.getItem("adminName") || "";
@@ -43,11 +55,96 @@ export default function AdminNavbar() {
 
   const MotionLink = motion(Link);
 
+  // Fetch unread count periodically
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const fetchCount = async () => {
+      try {
+        const res = await adminApi.getNotificationUnreadCount();
+        if (res.data?.success) {
+          setUnreadCount(res.data.unreadCount || 0);
+        }
+      } catch (e) {
+        // fail silently
+      }
+    };
+
+    fetchCount();
+    const interval = setInterval(fetchCount, 30000);
+    return () => clearInterval(interval);
+  }, [isAuthenticated]);
+
+  const fetchNotificationList = async () => {
+    try {
+      setNotifLoading(true);
+      const res = await adminApi.getNotifications(1, 15);
+      if (res.data?.success) {
+        setNotifications(res.data.notifications || []);
+        setUnreadCount(res.data.unreadCount || 0);
+      }
+    } catch (e) {
+      console.error("Failed to load notifications", e);
+    } finally {
+      setNotifLoading(false);
+    }
+  };
+
+  const handleToggleNotif = () => {
+    if (!isNotifOpen) {
+      fetchNotificationList();
+    }
+    setIsNotifOpen(!isNotifOpen);
+    setIsMoreOpen(false);
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await adminApi.markAllNotificationsAsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+      setUnreadCount(0);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleNotificationClick = async (notif) => {
+    if (!notif.isRead) {
+      try {
+        await adminApi.markNotificationAsRead(notif._id);
+        setNotifications((prev) =>
+          prev.map((n) => (n._id === notif._id ? { ...n, isRead: true } : n))
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    setIsNotifOpen(false);
+    if (notif.link) {
+      navigate(notif.link);
+    }
+  };
+
+  const handleDeleteNotif = async (e, id) => {
+    e.stopPropagation();
+    try {
+      await adminApi.deleteNotification(id);
+      setNotifications((prev) => prev.filter((n) => n._id !== id));
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   // Close dropdown when clicked outside
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (moreRef.current && !moreRef.current.contains(e.target)) {
         setIsMoreOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setIsNotifOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -159,6 +256,24 @@ export default function AdminNavbar() {
       to: "/sub-category",
       icon: <Layers className="w-4 h-4 text-indigo-600" />,
       desc: "Add & manage medicine subcategories",
+    },
+    {
+      name: "Suppliers",
+      to: "/suppliers",
+      icon: <Building2 className="w-4 h-4 text-orange-600" />,
+      desc: "Pharmaceutical suppliers & partners",
+    },
+    {
+      name: "Generic Medicines",
+      to: "/generic",
+      icon: <Pill className="w-4 h-4 text-blue-500" />,
+      desc: "Active chemical ingredients & generics",
+    },
+    {
+      name: "Contact Messages",
+      to: "/contact",
+      icon: <Mail className="w-4 h-4 text-rose-500" />,
+      desc: "Customer inquiries & support messages",
     },
   ];
 
@@ -282,26 +397,136 @@ export default function AdminNavbar() {
           </div>
         </div>
 
-        {/* Right Logout & User Info */}
-        <div className="hidden lg:flex items-center gap-3">
+        {/* Right Logout, Notifications & Controls */}
+        <div className="flex items-center gap-2">
+          {isAuthenticated && (
+            <div className="relative" ref={notifRef}>
+              <button
+                onClick={handleToggleNotif}
+                className={`relative p-2 rounded-xl transition ${
+                  isNotifOpen
+                    ? "bg-emerald-100 text-emerald-800"
+                    : isDayMode
+                      ? "text-gray-600 hover:text-emerald-700 hover:bg-emerald-50"
+                      : "text-gray-300 hover:text-emerald-400 hover:bg-gray-800"
+                }`}
+                title="Notifications"
+                aria-label="Notifications"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white shadow-sm ring-2 ring-white animate-pulse">
+                    {unreadCount > 9 ? "9+" : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {/* Notification Popover Dropdown */}
+              <AnimatePresence>
+                {isNotifOpen && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
+                    transition={{ duration: 0.15 }}
+                    className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white shadow-2xl border border-gray-100 overflow-hidden z-50 text-gray-800"
+                  >
+                    <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+                      <div className="flex items-center gap-2">
+                        <Bell className="w-4 h-4" />
+                        <h3 className="font-bold text-sm">Notifications</h3>
+                        {unreadCount > 0 && (
+                          <span className="bg-white/20 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                            {unreadCount} new
+                          </span>
+                        )}
+                      </div>
+                      {unreadCount > 0 && (
+                        <button
+                          onClick={handleMarkAllRead}
+                          className="text-[11px] font-semibold text-emerald-100 hover:text-white underline flex items-center gap-1"
+                        >
+                          <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="max-h-80 overflow-y-auto divide-y divide-gray-50">
+                      {notifLoading ? (
+                        <div className="py-8 text-center text-gray-400 text-xs flex flex-col items-center gap-2">
+                          <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                          Loading notifications...
+                        </div>
+                      ) : notifications.length === 0 ? (
+                        <div className="py-8 text-center text-gray-400 text-xs">
+                          No notifications yet
+                        </div>
+                      ) : (
+                        notifications.map((notif) => (
+                          <div
+                            key={notif._id}
+                            onClick={() => handleNotificationClick(notif)}
+                            className={`p-3.5 cursor-pointer hover:bg-gray-50 transition flex items-start justify-between gap-3 ${
+                              !notif.isRead ? "bg-emerald-50/40" : ""
+                            }`}
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2">
+                                {!notif.isRead && (
+                                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                                )}
+                                <h4 className="text-xs font-semibold text-gray-900 truncate">
+                                  {notif.title || "System Notice"}
+                                </h4>
+                              </div>
+                              <p className="text-xs text-gray-600 mt-1 line-clamp-2">
+                                {notif.message}
+                              </p>
+                              <span className="text-[10px] text-gray-400 mt-1 block">
+                                {new Date(notif.createdAt).toLocaleTimeString([], {
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  month: "short",
+                                  day: "numeric",
+                                })}
+                              </span>
+                            </div>
+                            <button
+                              onClick={(e) => handleDeleteNotif(e, notif._id)}
+                              className="text-gray-300 hover:text-red-500 p-1 rounded transition"
+                              title="Delete"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          )}
+
+          {/* Desktop Logout Button */}
           {isAuthenticated && (
             <button
               onClick={handleLogout}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition border border-red-200"
+              className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition border border-red-200"
             >
               <LogOut className="w-3.5 h-3.5" /> Logout
             </button>
           )}
-        </div>
 
-        {/* Mobile Hamburger Button */}
-        <button
-          className="lg:hidden p-2 text-gray-600 hover:text-gray-900"
-          onClick={() => setIsMobileOpen(true)}
-          aria-label="Open menu"
-        >
-          <Menu className="w-6 h-6" />
-        </button>
+          {/* Mobile Hamburger Button */}
+          <button
+            className="lg:hidden p-2 text-gray-600 hover:text-gray-900"
+            onClick={() => setIsMobileOpen(true)}
+            aria-label="Open menu"
+          >
+            <Menu className="w-6 h-6" />
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer */}

@@ -127,6 +127,13 @@ export const adminApi = {
   getOrderInvoice: (orderId) =>
     apiClient.get(`/order/admin/orders/${orderId}/invoice`),
 
+  // Delivery App & Courier Partner Integration (#9)
+  getDeliveryCarriers: () => apiClient.get("/order/delivery/carriers"),
+  dispatchOrderToDeliveryApp: (orderId, data) =>
+    apiClient.post(`/order/admin/orders/${orderId}/dispatch-delivery`, data),
+  getParcelTracking: (trackingCode) =>
+    apiClient.get(`/order/delivery/track/${trackingCode}`),
+
   // Prescriptions
   getAllPrescriptions: (page = 1, limit = 10) =>
     apiClient.get(`/admin/get-all-prescription?page=${page}&limit=${limit}`),
@@ -191,12 +198,22 @@ export const adminApi = {
     return apiClient.put(`/product/updateproduct/${id}`, data);
   },
   toggleAvailability: (id) => apiClient.put(`/product/isavailable/${id}`),
-  deleteProduct: (id) => apiClient.delete(`product/deleteproduct/${id}`),
-  // Comments (read-only for admin UI)
+  deleteProduct: (id) => apiClient.delete(`/product/deleteproduct/${id}`),
+  updateProductDiscount: (id, discountPercentage) =>
+    apiClient.put(`/product/discount/${id}`, { discountPercentage }),
+  removeProductDiscount: (id) =>
+    apiClient.delete(`/product/discount/${id}`),
+  getProductDiscount: (id) =>
+    apiClient.get(`/product/discount/${id}`),
+  // Comments (Admin Moderation & Replies)
   getCommentsByProduct: (productId) =>
-    apiClient.get(`/user/comment/${productId}`),
+    apiClient.get(`/admin/comment/${productId}`),
   replyToComment: (commentId, data) =>
     apiClient.post(`/admin/comment/reply/${commentId}`, data),
+  toggleApproveComment: (commentId) =>
+    apiClient.patch(`/admin/comment/approve/${commentId}`),
+  updateComment: (commentId, data) =>
+    apiClient.put(`/admin/comment/${commentId}`, data),
   deleteComment: (commentId) => apiClient.delete(`/admin/comment/${commentId}`),
   getProductCount: (categoryId, subCategoryId, genericId, supplierName) => {
     const params = new URLSearchParams();
@@ -421,4 +438,15 @@ export const adminApi = {
   },
   getChallanDetails: (challanNumber) =>
     apiClient.get(`/api/requisition/challan/${challanNumber}`),
+
+  // Update order items & shipping address (Admin)
+  updateOrderByAdmin: (data) => apiClient.put("/order/admin/update-order", data),
+
+  // Notifications
+  getNotifications: (page = 1, limit = 20) =>
+    apiClient.get(`/notification?page=${page}&limit=${limit}`),
+  getNotificationUnreadCount: () => apiClient.get("/notification/unread-count"),
+  markNotificationAsRead: (id) => apiClient.patch(`/notification/${id}/read`),
+  markAllNotificationsAsRead: () => apiClient.patch("/notification/read-all"),
+  deleteNotification: (id) => apiClient.delete(`/notification/${id}`),
 };

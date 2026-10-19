@@ -14,7 +14,8 @@ import {
   Trash2, 
   Crown, 
   KeyRound, 
-  AlertTriangle 
+  AlertTriangle,
+  UserPlus
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { toast as toastify } from "react-toastify";
@@ -102,6 +103,16 @@ const AdminListPage = () => {
   const [deleteOtp, setDeleteOtp] = useState(["", "", "", "", "", ""]);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [otpResendCooldown, setOtpResendCooldown] = useState(0);
+
+  // Add New Admin Modal States (Super Admin)
+  const [addAdminModalOpen, setAddAdminModalOpen] = useState(false);
+  const [addAdminData, setAddAdminData] = useState({
+    username: "",
+    email: "",
+    phone: "",
+    password: "",
+  });
+  const [addAdminLoading, setAddAdminLoading] = useState(false);
 
   // Helper: check if target admin is the logged in super admin
   const isSelfAdmin = (targetAdmin) => {
@@ -308,6 +319,39 @@ const AdminListPage = () => {
     }
   };
 
+  // Add Admin Handler (Super Admin)
+  const handleAddAdminSubmit = async (e) => {
+    e.preventDefault();
+    if (!addAdminData.username || !addAdminData.email || !addAdminData.phone || !addAdminData.password) {
+      return toastify.error("Please fill in all required fields");
+    }
+    if (addAdminData.phone.length !== 11) {
+      return toastify.error("Phone number must be exactly 11 digits");
+    }
+    setAddAdminLoading(true);
+    try {
+      const res = await adminApi.register(addAdminData);
+      if (res.data?.success) {
+        Swal.fire({
+          title: "Admin Registered!",
+          html: `Admin account <b>${addAdminData.username}</b> (${addAdminData.email}) was created successfully.<br/><br/><span class="text-sm text-gray-500">Security verification link has been sent to Super Admin email (${res.data.superAdminEmail || "your inbox"}).</span>`,
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
+        setAddAdminData({ username: "", email: "", phone: "", password: "" });
+        setAddAdminModalOpen(false);
+        fetchAdmins();
+        fetchStats();
+      } else {
+        toastify.error(res.data?.message || "Failed to register admin");
+      }
+    } catch (err) {
+      toastify.error(err.response?.data?.message || "Registration failed");
+    } finally {
+      setAddAdminLoading(false);
+    }
+  };
+
   // OTP Input event handlers
   const handleDeleteOtpChange = (index, value) => {
     if (value.length > 1) value = value.slice(-1);
@@ -383,13 +427,24 @@ const AdminListPage = () => {
               </button>
             )}
           </form>
-          <button 
-            onClick={() => { fetchAdmins(); fetchStats(); }} 
-            className="flex items-center gap-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 px-3.5 py-2 rounded-lg transition font-medium text-sm"
-          >
-            <RefreshCcw size={16} />
-            <span>Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button 
+              onClick={() => { fetchAdmins(); fetchStats(); }} 
+              className="flex items-center gap-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 px-3.5 py-2 rounded-lg transition font-medium text-sm"
+            >
+              <RefreshCcw size={16} />
+              <span>Refresh</span>
+            </button>
+            {isSuperAdmin && (
+              <button 
+                onClick={() => setAddAdminModalOpen(true)}
+                className="flex items-center gap-1.5 bg-white hover:bg-emerald-50 text-emerald-800 px-3.5 py-2 rounded-lg transition font-medium text-sm shadow-sm"
+              >
+                <UserPlus size={16} />
+                <span>Add Admin</span>
+              </button>
+            )}
+          </div>
         </div>
       </motion.div>
 
@@ -821,6 +876,103 @@ const AdminListPage = () => {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* Add New Admin Modal (Super Admin) */}
+      <Modal
+        isOpen={addAdminModalOpen}
+        onClose={() => setAddAdminModalOpen(false)}
+        title="Register New Admin"
+        size="md"
+      >
+        <form onSubmit={handleAddAdminSubmit} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
+              Full Name / Username <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              placeholder="e.g. John Doe"
+              value={addAdminData.username}
+              onChange={(e) => setAddAdminData({ ...addAdminData, username: e.target.value })}
+              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
+              Email Address <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="email"
+              required
+              placeholder="admin@medisynthia.com"
+              value={addAdminData.email}
+              onChange={(e) => setAddAdminData({ ...addAdminData, email: e.target.value })}
+              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
+              Phone Number (11 digits) <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="tel"
+              required
+              maxLength={11}
+              placeholder="01XXXXXXXXX"
+              value={addAdminData.phone}
+              onChange={(e) => setAddAdminData({ ...addAdminData, phone: e.target.value.replace(/\D/g, "") })}
+              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
+              Initial Password <span className="text-red-500">*</span>
+            </label>
+            <input
+              type="password"
+              required
+              placeholder="At least 6 characters"
+              value={addAdminData.password}
+              onChange={(e) => setAddAdminData({ ...addAdminData, password: e.target.value })}
+              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+            <p className="text-[11px] text-gray-400 mt-1">
+              Note: An approval email will be sent to the Super Admin email to activate this new account.
+            </p>
+          </div>
+
+          <div className="flex gap-3 pt-3">
+            <button
+              type="button"
+              onClick={() => setAddAdminModalOpen(false)}
+              className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-sm transition"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={addAdminLoading}
+              className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {addAdminLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Registering...</span>
+                </>
+              ) : (
+                <>
+                  <UserPlus className="w-4 h-4" />
+                  <span>Create Admin</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
       </Modal>
     </section>
   );

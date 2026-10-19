@@ -2,10 +2,11 @@ import React, { useEffect, useState } from "react";
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { adminApi } from "../api/adminApi";
-import { Loader2, Search, RefreshCcw, Users, Shield, ShieldOff, ShoppingCart, X, DollarSign, Calendar, Package, Eye } from "lucide-react";
+import { Loader2, Search, RefreshCcw, Users, Shield, ShieldOff, ShoppingCart, X, DollarSign, Calendar, Package, Eye, Plus } from "lucide-react";
 import toast from "react-hot-toast";
 import { toast as toastify } from "react-toastify";
 import Swal from "sweetalert2";
+import CreateOrder from "../components/CreateOrder";
 
 // Status configuration for orders
 const orderStatusConfig = {
@@ -94,56 +95,6 @@ const Modal = ({ isOpen, onClose, title, children, size = "md" }) => {
   );
 };
 
-const FormField = ({ label, children, required = false, className = "" }) => (
-  <div className={className}>
-    <label className="block text-sm font-medium text-gray-700 mb-1.5">
-      {label} {required && <span className="text-red-500">*</span>}
-    </label>
-    {children}
-  </div>
-);
-
-const Input = ({ error, icon: Icon, ...props }) => (
-  <div className="relative">
-    {Icon && (
-      <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-        <Icon className="w-5 h-5" />
-      </div>
-    )}
-    <input
-      {...props}
-      className={`w-full px-4 py-3 bg-gray-50 border-2 rounded-xl appearance-none
-        focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent
-        transition-all duration-200 ${Icon ? 'pl-10' : ''} ${error ? 'border-red-300 bg-red-50' : 'border-gray-200 hover:border-emerald-300'}
-        disabled:bg-gray-100 disabled:cursor-not-allowed`}
-    />
-  </div>
-);
-
-const Select = ({ value, onChange, options, placeholder, className = "", error, icon: Icon }) => (
-  <div className="relative">
-    {Icon && (
-      <div className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-        <Icon className="w-5 h-5" />
-      </div>
-    )}
-    <select
-      value={value}
-      onChange={onChange}
-      className={`w-full px-4 py-3 bg-gray-50 border-2 rounded-xl appearance-none cursor-pointer 
-        focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent
-        transition-all duration-200 ${Icon ? 'pl-10' : ''} ${error ? 'border-red-300 bg-red-50' : 'border-gray-200 hover:border-emerald-300'}`}
-    >
-      <option value="">{placeholder}</option>
-      {options.map((opt) => (
-        <option key={opt.value} value={opt.value}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
-  </div>
-);
-
 const UserListPage = () => {
   const [users, setUsers] = useState([]);
   const [totalUser,setTotalUser] = useState([]);
@@ -160,11 +111,7 @@ const UserListPage = () => {
   const [selectedUser, setSelectedUser] = useState(null);
   const [orderLoading, setOrderLoading] = useState(false);
   const [userOrders, setUserOrders] = useState([]);
-  const [orderForm, setOrderForm] = useState({
-    total: '',
-    date: new Date().toISOString().split('T')[0],
-    status: 'Pending'
-  });
+  const [showCreateOrder, setShowCreateOrder] = useState(false);
 
   const navigate = useNavigate();
 
@@ -260,11 +207,6 @@ const UserListPage = () => {
   // Order-related functions
   const openOrderModal = async (user) => {
     setSelectedUser(user);
-    setOrderForm({
-      total: '',
-      date: new Date().toISOString().split('T')[0],
-      status: 'Pending'
-    });
     setShowOrderModal(true);
 
     // Fetch user's orders
@@ -283,37 +225,20 @@ const UserListPage = () => {
     }
   };
 
-  const resetOrderForm = () => {
-    setOrderForm({
-      total: '',
-      date: new Date().toISOString().split('T')[0],
-      status: 'Pending'
-    });
-    setSelectedUser(null);
-  };
-
-  const handleCreateOrder = async (e) => {
-    e.preventDefault();
-
-    if (!orderForm.total) {
-      toast.error("Please enter the order total amount");
-      return;
-    }
-
-    setOrderLoading(true);
-
-    try {
-      // Simulate order creation - in real app, this would call an API
-      await new Promise(resolve => setTimeout(resolve, 1000));
-
-      toast.success(`Order created successfully for ${selectedUser.username}!`);
-      setShowOrderModal(false);
-      resetOrderForm();
-    } catch (error) {
-      console.error("Error creating order:", error);
-      toast.error("Failed to create order");
-    } finally {
-      setOrderLoading(false);
+  const handleOrderCreated = async () => {
+    setShowCreateOrder(false);
+    if (selectedUser?._id) {
+      try {
+        setOrderLoading(true);
+        const res = await adminApi.getOrdersByUserId(selectedUser._id);
+        if (res.data?.success) {
+          setUserOrders(res.data.orders || []);
+        }
+      } catch (err) {
+        // fail silently
+      } finally {
+        setOrderLoading(false);
+      }
     }
   };
 
@@ -516,6 +441,19 @@ const UserListPage = () => {
         title={`Orders for ${selectedUser?.username || 'User'}`}
         size="xl"
       >
+        <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100">
+          <p className="text-xs text-gray-500">
+            Total Orders: <span className="font-bold text-gray-700">{userOrders.length}</span>
+          </p>
+          <button
+            onClick={() => setShowCreateOrder(true)}
+            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            Create New Order for User
+          </button>
+        </div>
+
         {orderLoading ? (
           <div className="flex justify-center items-center py-10">
             <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
@@ -523,7 +461,14 @@ const UserListPage = () => {
         ) : userOrders.length === 0 ? (
           <div className="text-center py-10">
             <Package className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500 text-lg">No orders found for this user</p>
+            <p className="text-gray-500 text-base font-medium mb-3">No orders found for this user</p>
+            <button
+              onClick={() => setShowCreateOrder(true)}
+              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Create First Order
+            </button>
           </div>
         ) : (
           <div className="space-y-4">
@@ -580,6 +525,14 @@ const UserListPage = () => {
           </div>
         )}
       </Modal>
+
+      {/* Real Customer Order Creation Modal */}
+      <CreateOrder
+        isOpen={showCreateOrder}
+        onClose={() => setShowCreateOrder(false)}
+        user={selectedUser}
+        onOrderCreated={handleOrderCreated}
+      />
     </section>
   );
 };

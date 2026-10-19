@@ -54,6 +54,7 @@ const Dashboard = () => {
   const [salesData, setSalesData] = useState([]);
   const [ordersData, setOrdersData] = useState([]);
   const [recentUsers, setRecentUsers] = useState([]);
+  const [recentRetailers, setRecentRetailers] = useState([]);
   const navigate = useNavigate();
   useEffect(() => {
     // Check if user is authenticated before making API calls
@@ -257,8 +258,9 @@ const Dashboard = () => {
 
     const fetchRetailers = async () => {
       try {
-        const res = await adminApi.getRetailers({ page: 1, limit: 1 });
+        const res = await adminApi.getRetailers({ page: 1, limit: 5 });
         setRetailerCount(res.data?.pagination?.total || 0);
+        setRecentRetailers(res.data?.data || []);
       } catch (error) {}
     };
 
@@ -465,6 +467,84 @@ const Dashboard = () => {
             </div>
           </motion.div>
         ))}
+      </div>
+
+      {/* Recent Pharmacy & Retailer Applications */}
+      <div className="bg-white dark:bg-gray-800 p-4 sm:p-6 rounded-xl shadow-md hover:shadow-xl transition-all mb-8">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="text-lg sm:text-xl font-semibold text-gray-800 dark:text-gray-100 flex items-center gap-2">
+              <Store className="w-5 h-5 text-emerald-600" />
+              Pharmacy & Retailer Applications
+            </h2>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+              Review submitted pharmacy details, trade licenses, drug licenses & verification status.
+            </p>
+          </div>
+          <button
+            onClick={() => navigate("/retailers")}
+            className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 hover:underline flex items-center gap-1"
+          >
+            Manage All Retailers →
+          </button>
+        </div>
+
+        {recentRetailers.length === 0 ? (
+          <p className="text-xs text-gray-500 py-4 text-center">No retailer applications found yet.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-xs">
+              <thead className="border-b border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-700/50">
+                <tr>
+                  <th className="px-4 py-3 text-gray-600 dark:text-gray-300 font-semibold uppercase">Pharmacy & Owner</th>
+                  <th className="px-4 py-3 text-gray-600 dark:text-gray-300 font-semibold uppercase">Phone & City</th>
+                  <th className="px-4 py-3 text-gray-600 dark:text-gray-300 font-semibold uppercase">Trade License</th>
+                  <th className="px-4 py-3 text-gray-600 dark:text-gray-300 font-semibold uppercase">Drug License</th>
+                  <th className="px-4 py-3 text-gray-600 dark:text-gray-300 font-semibold uppercase">Status</th>
+                  <th className="px-4 py-3 text-right text-gray-600 dark:text-gray-300 font-semibold uppercase">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                {recentRetailers.map((ret) => (
+                  <tr
+                    key={ret._id}
+                    className="hover:bg-gray-50 dark:hover:bg-gray-700/50 transition cursor-pointer"
+                    onClick={() => navigate("/retailers")}
+                  >
+                    <td className="px-4 py-3">
+                      <span className="font-bold text-gray-900 dark:text-white block">{ret.storeName}</span>
+                      <span className="text-[11px] text-gray-500">Owner: {ret.ownerName}</span>
+                    </td>
+                    <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                      <div>{ret.phone}</div>
+                      <span className="text-[11px] text-gray-400">{ret.storeAddress?.city || "Dhaka"}</span>
+                    </td>
+                    <td className="px-4 py-3 font-mono text-gray-700 dark:text-gray-300">{ret.tradeLicenseNo}</td>
+                    <td className="px-4 py-3 font-mono text-gray-700 dark:text-gray-300">{ret.drugLicenseNo || "N/A"}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                          ret.verificationStatus === "approved"
+                            ? "bg-emerald-100 text-emerald-800"
+                            : ret.verificationStatus === "rejected"
+                            ? "bg-red-100 text-red-800"
+                            : "bg-amber-100 text-amber-800"
+                        }`}
+                      >
+                        {ret.verificationStatus?.toUpperCase()}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <span className="text-xs font-semibold text-emerald-600 hover:underline">
+                        Review →
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Recent Users */}

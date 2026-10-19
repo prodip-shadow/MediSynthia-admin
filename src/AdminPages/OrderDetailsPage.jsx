@@ -27,6 +27,11 @@ import {
   ShieldCheck,
   X,
   FileText,
+  Edit3,
+  Truck,
+  Send,
+  Copy,
+  Check,
 } from "lucide-react";
 import { adminApi, API_URL } from "../api/adminApi";
 import { toast } from "react-toastify";
@@ -59,6 +64,68 @@ function OrderDetailsPage() {
   const [deleting, setDeleting] = useState(false);
   const [userMap, setUserMap] = useState({});
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
+
+  // Edit Delivery Address & Payment Method States
+  const [isEditAddressOpen, setIsEditAddressOpen] = useState(false);
+  const [addressForm, setAddressForm] = useState({
+    street: "",
+    city: "",
+    state: "",
+    zipCode: "",
+    country: "Bangladesh",
+    paymentMethod: "cash_on_delivery",
+  });
+  const [savingAddress, setSavingAddress] = useState(false);
+
+  // Delivery App & Courier Dispatch States (#9)
+  const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
+  const [dispatchForm, setDispatchForm] = useState({
+    carrier: "Steadfast Courier",
+    parcelWeight: 0.5,
+    customNotes: "",
+    deliveryType: 24,
+  });
+  const [dispatchingDelivery, setDispatchingDelivery] = useState(false);
+  const [copiedTracking, setCopiedTracking] = useState(false);
+
+  const handleOpenDispatchModal = () => {
+    setDispatchForm({
+      carrier: order?.carrier || order?.deliveryPartner?.partnerName || "Steadfast Courier",
+      parcelWeight: order?.deliveryPartner?.weight || 0.5,
+      customNotes: order?.deliveryPartner?.courierNotes || order?.deliveryNotes || "Handle with care - Medicine parcel",
+      deliveryType: 24,
+    });
+    setIsDispatchModalOpen(true);
+  };
+
+  const handleDispatchToDeliveryApp = async (e) => {
+    e.preventDefault();
+    if (!order) return;
+    try {
+      setDispatchingDelivery(true);
+      const res = await adminApi.dispatchOrderToDeliveryApp(order.orderId, dispatchForm);
+      if (res.data?.success) {
+        setOrder(res.data.order);
+        setIsDispatchModalOpen(false);
+        Swal.fire({
+          title: "Dispatched to Delivery App! 🚚",
+          html: `<div style="text-align: left; font-size: 13px; line-height: 1.6;">
+            <p><b>Carrier:</b> ${res.data.dispatchResult.carrier}</p>
+            <p><b>Consignment ID:</b> ${res.data.dispatchResult.consignmentId}</p>
+            <p><b>Tracking Code:</b> <span style="font-family: monospace; color: #059669; font-weight: bold;">${res.data.dispatchResult.trackingCode}</span></p>
+            <p style="color: #059669; font-weight: bold; margin-top: 10px;">Order delivery data has been passed to the delivery app successfully.</p>
+          </div>`,
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
+        toast.success(`Dispatched via ${res.data.dispatchResult.carrier}!`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to dispatch order to delivery app");
+    } finally {
+      setDispatchingDelivery(false);
+    }
+  };
 
   useEffect(() => {
     const fetchOrder = async () => {
@@ -160,6 +227,11 @@ function OrderDetailsPage() {
   };
 
   const handleStatusChange = async (newStatus) => {
+    if (newStatus === "Delivered") {
+      await handleConfirmDeliveryWithOtp();
+      return;
+    }
+
     const result = await Swal.fire({
       title: "Update Order Status?",
       text: `Change order status to "${newStatus}"?`,
@@ -233,6 +305,63 @@ function OrderDetailsPage() {
       } finally {
         setUpdating(false);
       }
+    }
+  };
+
+  const handleOpenEditAddress = () => {
+    setAddressForm({
+      street: order.shippingAddress?.street || "",
+      city: order.shippingAddress?.city || "",
+      state: order.shippingAddress?.state || "",
+      zipCode: order.shippingAddress?.zipCode || order.shippingAddress?.postalCode || "",
+      country: order.shippingAddress?.country || "Bangladesh",
+      paymentMethod: order.paymentMethod || "cash_on_delivery",
+    });
+    setIsEditAddressOpen(true);
+  };
+
+  const handleSaveAddress = async (e) => {
+    e.preventDefault();
+    const userIdVal = order.userId?._id || order.userId || null;
+
+    try {
+      setSavingAddress(true);
+      const res = await adminApi.updateOrderByAdmin({
+        orderId: order.orderId,
+        ...(userIdVal ? { userId: userIdVal } : {}),
+        shippingAddress: {
+          street: addressForm.street,
+          city: addressForm.city,
+          state: addressForm.state,
+          zipCode: addressForm.zipCode,
+          country: addressForm.country,
+        },
+        paymentMethod: addressForm.paymentMethod,
+      });
+
+      if (res.data?.success) {
+        setOrder((prev) => ({
+          ...prev,
+          shippingAddress: {
+            ...prev.shippingAddress,
+            street: addressForm.street,
+            city: addressForm.city,
+            state: addressForm.state,
+            zipCode: addressForm.zipCode,
+            country: addressForm.country,
+          },
+          paymentMethod: addressForm.paymentMethod,
+        }));
+        toast.success("Delivery details updated successfully!");
+        setIsEditAddressOpen(false);
+      } else {
+        toast.error(res.data?.message || "Failed to update order details");
+      }
+    } catch (err) {
+      console.error("Failed to update order details:", err);
+      toast.error(err.response?.data?.message || "Failed to update order details");
+    } finally {
+      setSavingAddress(false);
     }
   };
 
@@ -494,9 +623,17 @@ function OrderDetailsPage() {
 
           {/* Shipping Address */}
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-            <h2 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-emerald-600" /> Delivery Address
-            </h2>
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-emerald-600" /> Delivery Address
+              </h2>
+              <button
+                onClick={handleOpenEditAddress}
+                className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-semibold transition border border-emerald-200"
+              >
+                <Edit3 className="w-3.5 h-3.5" /> Edit Details
+              </button>
+            </div>
             <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 text-sm">
               <p className="font-semibold text-gray-800">{shippingAddress?.street}</p>
               <p className="text-gray-600 mt-1">
@@ -571,6 +708,97 @@ function OrderDetailsPage() {
                 <Trash2 className="w-4 h-4" /> Delete Order
               </button>
             </div>
+          </div>
+
+          {/* Delivery App & Courier Integration Card (Criteria 9) */}
+          <div className="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                <Truck className="w-5 h-5 text-emerald-600" /> Delivery App Integration
+              </h2>
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase tracking-wide">
+                Criteria 9
+              </span>
+            </div>
+
+            {order.deliveryPartner?.consignmentId || order.trackingNumber ? (
+              <div className="space-y-3">
+                <div className="p-3.5 bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs text-gray-500 font-medium">Assigned Carrier</span>
+                    <span className="text-xs font-bold text-emerald-800 bg-white px-2 py-0.5 rounded shadow-sm">
+                      {order.deliveryPartner?.partnerName || order.carrier || "Steadfast Courier"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-[11px] text-gray-500 block">Consignment ID</span>
+                    <span className="font-mono text-xs font-bold text-gray-800">
+                      {order.deliveryPartner?.consignmentId || "N/A"}
+                    </span>
+                  </div>
+
+                  <div>
+                    <span className="text-[11px] text-gray-500 block">Tracking Code</span>
+                    <div className="flex items-center justify-between mt-0.5">
+                      <span className="font-mono text-sm font-bold text-emerald-700">
+                        {order.trackingNumber || order.deliveryPartner?.trackingCode}
+                      </span>
+                      <button
+                        onClick={() => {
+                          navigator.clipboard.writeText(order.trackingNumber || order.deliveryPartner?.trackingCode || "");
+                          setCopiedTracking(true);
+                          setTimeout(() => setCopiedTracking(false), 2000);
+                          toast.success("Tracking code copied!");
+                        }}
+                        className="p-1 hover:bg-white rounded text-gray-500 transition shadow-sm"
+                        title="Copy tracking code"
+                      >
+                        {copiedTracking ? <Check className="w-3.5 h-3.5 text-green-600" /> : <Copy className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-emerald-200/60 flex items-center justify-between text-xs">
+                    <span className="text-gray-600">Courier Status:</span>
+                    <span className="px-2 py-0.5 rounded-full font-bold text-[10px] uppercase bg-emerald-600 text-white">
+                      {order.deliveryPartner?.deliveryStatus || order.orderStatus}
+                    </span>
+                  </div>
+                </div>
+
+                {order.deliveryPartner?.trackingUrl && (
+                  <a
+                    href={order.deliveryPartner.trackingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" /> Track on Courier Portal
+                  </a>
+                )}
+
+                <button
+                  onClick={handleOpenDispatchModal}
+                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl text-xs font-semibold transition"
+                >
+                  <Send className="w-3.5 h-3.5 text-gray-500" /> Re-dispatch / Update Parcel
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-gray-500 leading-relaxed">
+                  Pass customer address, invoice COD amount, and prescription items directly through delivery app partner (Steadfast, Pathao, RedX, or Express Rider).
+                </p>
+                <button
+                  onClick={handleOpenDispatchModal}
+                  disabled={order.orderStatus === "Cancelled"}
+                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition disabled:opacity-50"
+                >
+                  <Truck className="w-4 h-4" /> Dispatch to Delivery App
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -727,6 +955,374 @@ function OrderDetailsPage() {
                   Thank you for using MediSynthia. For customer support, please contact support@medisynthia.com.
                 </div>
               </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Edit Address & Payment Details Modal */}
+      <AnimatePresence>
+        {isEditAddressOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-gray-100 overflow-hidden"
+            >
+              <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div className="flex items-center gap-2 text-emerald-800 font-bold text-base">
+                  <MapPin className="w-5 h-5 text-emerald-600" />
+                  <h3>Update Order Delivery & Details</h3>
+                </div>
+                <button
+                  onClick={() => setIsEditAddressOpen(false)}
+                  className="text-gray-400 hover:text-gray-600 p-1 rounded-full transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveAddress} className="mt-4 space-y-4">
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Street Address
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={addressForm.street}
+                    onChange={(e) =>
+                      setAddressForm({ ...addressForm, street: e.target.value })
+                    }
+                    placeholder="e.g. House 12, Road 4, Sector 7"
+                    className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      City
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={addressForm.city}
+                      onChange={(e) =>
+                        setAddressForm({ ...addressForm, city: e.target.value })
+                      }
+                      placeholder="e.g. Dhaka"
+                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      State / Division
+                    </label>
+                    <input
+                      type="text"
+                      value={addressForm.state}
+                      onChange={(e) =>
+                        setAddressForm({ ...addressForm, state: e.target.value })
+                      }
+                      placeholder="e.g. Dhaka Division"
+                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Postal Code / Zip
+                    </label>
+                    <input
+                      type="text"
+                      value={addressForm.zipCode}
+                      onChange={(e) =>
+                        setAddressForm({ ...addressForm, zipCode: e.target.value })
+                      }
+                      placeholder="e.g. 1230"
+                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Country
+                    </label>
+                    <input
+                      type="text"
+                      value={addressForm.country}
+                      onChange={(e) =>
+                        setAddressForm({ ...addressForm, country: e.target.value })
+                      }
+                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Payment Method
+                  </label>
+                  <select
+                    value={addressForm.paymentMethod}
+                    onChange={(e) =>
+                      setAddressForm({ ...addressForm, paymentMethod: e.target.value })
+                    }
+                    className="w-full px-3 py-2 border rounded-xl text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  >
+                    <option value="cash_on_delivery">Cash on Delivery</option>
+                    <option value="sslcommerz">SSLCommerz (Online)</option>
+                    <option value="bkash">bKash</option>
+                    <option value="nagad">Nagad</option>
+                    <option value="card">Credit / Debit Card</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditAddressOpen(false)}
+                    className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingAddress}
+                    className="flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-md transition disabled:opacity-50"
+                  >
+                    {savingAddress ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
+                      </>
+                    ) : (
+                      "Save Changes"
+                    )}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+
+        {/* Dispatch to Delivery App Modal (#9) */}
+        {isDispatchModalOpen && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !dispatchingDelivery && setIsDispatchModalOpen(false)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            />
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto z-10 p-6"
+            >
+              <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+                <div className="flex items-center gap-2">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <Truck className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-gray-900 text-base">
+                      Dispatch Order to Delivery App
+                    </h3>
+                    <p className="text-xs text-gray-500">
+                      Transmit order #{order.orderId} delivery data directly to courier
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsDispatchModalOpen(false)}
+                  disabled={dispatchingDelivery}
+                  className="p-1 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-600 transition disabled:opacity-50"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleDispatchToDeliveryApp} className="mt-5 space-y-4">
+                {/* Carrier Selection */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                    Select Delivery Partner / Courier App
+                  </label>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {[
+                      { name: "Steadfast Courier", badge: "Nationwide", desc: "API Integrated" },
+                      { name: "Pathao Courier", badge: "Dhaka & Cities", desc: "Aladdin Hermes" },
+                      { name: "RedX Delivery", badge: "Doorstep", desc: "Enterprise Logistics" },
+                      { name: "MediSynthia Express Rider", badge: "Internal", desc: "Same-Day Dispatch" },
+                    ].map((c) => {
+                      const isSelected = dispatchForm.carrier === c.name;
+                      return (
+                        <div
+                          key={c.name}
+                          onClick={() => setDispatchForm({ ...dispatchForm, carrier: c.name })}
+                          className={`p-3 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
+                            isSelected
+                              ? "border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-500/30"
+                              : "border-gray-200 hover:border-gray-300 bg-white"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-bold text-gray-800">{c.name}</span>
+                            <span
+                              className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                                isSelected
+                                  ? "bg-emerald-600 text-white"
+                                  : "bg-gray-100 text-gray-600"
+                              }`}
+                            >
+                              {c.badge}
+                            </span>
+                          </div>
+                          <span className="text-[11px] text-gray-500 mt-1">{c.desc}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Parcel Weight (kg)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      required
+                      value={dispatchForm.parcelWeight}
+                      onChange={(e) =>
+                        setDispatchForm({ ...dispatchForm, parcelWeight: parseFloat(e.target.value) || 0.5 })
+                      }
+                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 mb-1">
+                      Estimated Delivery Speed
+                    </label>
+                    <select
+                      value={dispatchForm.deliveryType}
+                      onChange={(e) =>
+                        setDispatchForm({ ...dispatchForm, deliveryType: Number(e.target.value) })
+                      }
+                      className="w-full px-3 py-2 border rounded-xl text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    >
+                      <option value={12}>Express (Within 12 Hours)</option>
+                      <option value={24}>Standard (24 Hours / Next Day)</option>
+                      <option value={48}>Nationwide (48 Hours)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Receiver Delivery Payload Preview */}
+                <div className="bg-gray-50 rounded-xl p-3.5 border border-gray-200 text-xs space-y-2">
+                  <div className="font-bold text-gray-700 flex items-center justify-between border-b border-gray-200 pb-1.5">
+                    <span>Transmitted Payload Preview</span>
+                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                      Live Delivery Sync
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-gray-600 pt-1">
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">RECIPIENT</span>
+                      <strong className="text-gray-800">
+                        {order.userId?.username || order.guestInfo?.name || "Customer"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">PHONE</span>
+                      <strong className="text-gray-800 font-mono">
+                        {order.userId?.phone || order.guestInfo?.phone || "N/A"}
+                      </strong>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-gray-400 block text-[10px]">SHIPPING ADDRESS</span>
+                      <span className="text-gray-800">
+                        {[
+                          order.shippingAddress?.street,
+                          order.shippingAddress?.city,
+                          order.shippingAddress?.state,
+                          order.shippingAddress?.zipCode,
+                        ]
+                          .filter(Boolean)
+                          .join(", ") || "Address not provided"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">COLLECTABLE COD</span>
+                      <span className="font-bold text-emerald-700">
+                        {order.paymentMethod === "cash_on_delivery"
+                          ? `৳${order.totalAmount?.toFixed(2)}`
+                          : "৳0.00 (Prepaid Online)"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-gray-400 block text-[10px]">DELIVERY OTP REQ.</span>
+                      <span className="font-mono font-bold text-amber-700 flex items-center gap-1">
+                        <KeyRound className="w-3 h-3" />
+                        {order.deliveryOtp || "Enabled"}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Courier Handling / Temperature Instructions */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Special Instructions / Medicine Handling Notes
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={dispatchForm.customNotes}
+                    onChange={(e) =>
+                      setDispatchForm({ ...dispatchForm, customNotes: e.target.value })
+                    }
+                    placeholder="e.g. Temperature-sensitive pharmaceuticals. Handle with care. Verify OTP before delivery."
+                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsDispatchModalOpen(false)}
+                    disabled={dispatchingDelivery}
+                    className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={dispatchingDelivery}
+                    className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition disabled:opacity-50"
+                  >
+                    {dispatchingDelivery ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" /> Passing Data to Delivery App...
+                      </>
+                    ) : (
+                      <>
+                        <Send className="w-4 h-4" /> Pass Delivery Data & Dispatch
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

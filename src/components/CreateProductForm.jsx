@@ -530,6 +530,20 @@ const CreateProductForm = ({
     productPrice: "",
     discountPercentage: "",
     isAvailable: true,
+    // Call for Price (#10)
+    isCallForPrice: false,
+    callForPriceHint: "Please call for price and availability: +8801XXXXXXXXX",
+    // Medicine vs Non-medicine specs (#2, #11)
+    isMedicine: false,
+    dosageForm: "",
+    packSize: "",
+    prescriptionRequired: false,
+    manufacturer: "",
+    // Dynamic SEO (#28)
+    slug: "",
+    metaTitle: "",
+    metaDescription: "",
+    keywords: "",
   });
   const [productImage, setProductImage] = useState(null);
   const [formErrors, setFormErrors] = useState({});
@@ -597,7 +611,7 @@ const CreateProductForm = ({
         productName: initialData.productName || "",
         productGeneric: initialData.productGeneric?._id || initialData.productGeneric || "",
         productGenericName: initialData.productGeneric?.name || initialData.productGeneric || "",
-        productSuplier: initialData.productSuplier || "",
+        productSuplier: initialData.productSupplierName || initialData.productSuplier || "",
         strength: initialData.strength || "",
         dose: initialData.dose || "",
         category: initialData.category && typeof initialData.category === "object" 
@@ -609,9 +623,20 @@ const CreateProductForm = ({
         supplier: supplierId,
         productDescription: initialData.productDescription || "",
         sideEffect: initialData.sideEffect || "",
-        productPrice: initialData.productPrice || initialData.priceInfo?.effectivePrice || "",
+        productPrice: initialData.productPrice !== undefined ? initialData.productPrice : initialData.priceInfo?.effectivePrice || "",
         discountPercentage: initialData.discountPercentage || initialData.priceInfo?.discountPercentage || "",
-        isAvailable: !!initialData.isAvailable,
+        isAvailable: initialData.isAvailable !== undefined ? !!initialData.isAvailable : true,
+        isCallForPrice: !!initialData.isCallForPrice,
+        callForPriceHint: initialData.callForPriceHint || "Please call for price and availability: +8801XXXXXXXXX",
+        isMedicine: !!initialData.isMedicine,
+        dosageForm: initialData.dosageForm || "",
+        packSize: initialData.packSize || "",
+        prescriptionRequired: !!initialData.prescriptionRequired,
+        manufacturer: initialData.manufacturer || initialData.productSupplierName || "",
+        slug: initialData.slug || "",
+        metaTitle: initialData.metaTitle || "",
+        metaDescription: initialData.metaDescription || "",
+        keywords: Array.isArray(initialData.keywords) ? initialData.keywords.join(", ") : initialData.keywords || "",
       });
       setProductImage(initialData.productImgUrl || null);
     }
@@ -661,11 +686,13 @@ const CreateProductForm = ({
       errors.image = "Product image is required";
     }
     
-    // Require price
-    if (!formData.productPrice) {
-      errors.productPrice = "Price is required";
-    } else if (Number(formData.productPrice) < 0) {
-      errors.productPrice = "Price must be positive";
+    // Require price only if Call For Price is not enabled
+    if (!formData.isCallForPrice) {
+      if (!formData.productPrice && formData.productPrice !== 0) {
+        errors.productPrice = "Price is required (or enable Call for Price)";
+      } else if (Number(formData.productPrice) < 0) {
+        errors.productPrice = "Price must be positive";
+      }
     }
     
     // Validate discount if provided
@@ -784,6 +811,17 @@ const CreateProductForm = ({
       productPrice: "",
       discountPercentage: "",
       isAvailable: true,
+      isCallForPrice: false,
+      callForPriceHint: "Please call for price and availability: +8801XXXXXXXXX",
+      isMedicine: false,
+      dosageForm: "",
+      packSize: "",
+      prescriptionRequired: false,
+      manufacturer: "",
+      slug: "",
+      metaTitle: "",
+      metaDescription: "",
+      keywords: "",
     });
     setProductImage(null);
     setFormErrors({});
@@ -888,12 +926,13 @@ const CreateProductForm = ({
             />
           </FormField>
 
-          <FormField label="Price ($)" required>
+          <FormField label="Price (৳)" required={!formData.isCallForPrice}>
             <Input
               type="number"
               step="0.01"
               min="0"
-              placeholder="0.00"
+              placeholder={formData.isCallForPrice ? "Call for Price enabled" : "0.00"}
+              disabled={formData.isCallForPrice}
               value={formData.productPrice}
               onChange={(e) => handleChange('productPrice', e.target.value)}
               error={formErrors.productPrice}
@@ -912,6 +951,126 @@ const CreateProductForm = ({
               error={formErrors.discountPercentage}
             />
           </FormField>
+
+          {/* Call for Price Section (#10) */}
+          <div className="md:col-span-2 p-4 bg-amber-50/70 border border-amber-200 rounded-xl space-y-3">
+            <label className="flex items-center gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={!!formData.isCallForPrice}
+                onChange={(e) => handleChange('isCallForPrice', e.target.checked)}
+                className="w-5 h-5 text-amber-600 rounded focus:ring-amber-500"
+              />
+              <div>
+                <span className="font-semibold text-gray-800 text-sm">Call for Price Product</span>
+                <p className="text-xs text-gray-500">Hide explicit pricing and show a hotline call prompt on customer frontend</p>
+              </div>
+            </label>
+            {formData.isCallForPrice && (
+              <FormField label="Call for Price Hint / Hotline Note">
+                <Input
+                  placeholder="e.g. Please call for price and availability: +8801XXXXXXXXX"
+                  value={formData.callForPriceHint}
+                  onChange={(e) => handleChange('callForPriceHint', e.target.value)}
+                />
+              </FormField>
+            )}
+          </div>
+
+          {/* Medicine vs Medical Kit/Equipment Specs (#2, #11) */}
+          <div className="md:col-span-2 p-4 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="font-semibold text-gray-800 text-sm">Product Classification & Medical Specs</span>
+                <p className="text-xs text-gray-500">Configure dosage form, pack size, manufacturer, and prescription requirement</p>
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-emerald-300 shadow-xs">
+                <input
+                  type="checkbox"
+                  checked={!!formData.isMedicine}
+                  onChange={(e) => handleChange('isMedicine', e.target.checked)}
+                  className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
+                />
+                <span className="text-xs font-semibold text-emerald-800">Is Medicine</span>
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-emerald-100">
+              <FormField label="Dosage Form">
+                <Input
+                  placeholder="e.g. Tablet, Syrup, Kit, Device"
+                  value={formData.dosageForm}
+                  onChange={(e) => handleChange('dosageForm', e.target.value)}
+                />
+              </FormField>
+              <FormField label="Pack Size">
+                <Input
+                  placeholder="e.g. 10x10 Strip, 100ml, 1 Box"
+                  value={formData.packSize}
+                  onChange={(e) => handleChange('packSize', e.target.value)}
+                />
+              </FormField>
+              <FormField label="Manufacturer / Brand">
+                <Input
+                  placeholder="e.g. Square, Incepta, B. Braun"
+                  value={formData.manufacturer}
+                  onChange={(e) => handleChange('manufacturer', e.target.value)}
+                />
+              </FormField>
+            </div>
+
+            {formData.isMedicine && (
+              <label className="flex items-center gap-2 cursor-pointer pt-1">
+                <input
+                  type="checkbox"
+                  checked={!!formData.prescriptionRequired}
+                  onChange={(e) => handleChange('prescriptionRequired', e.target.checked)}
+                  className="w-4 h-4 text-emerald-600 rounded focus:ring-emerald-500"
+                />
+                <span className="text-xs font-semibold text-red-600">Prescription Required (Rx Only)</span>
+              </label>
+            )}
+          </div>
+
+          {/* Dynamic SEO & Metadata Section (#28) */}
+          <div className="md:col-span-2 p-4 bg-sky-50/70 border border-sky-200 rounded-xl space-y-3">
+            <div>
+              <span className="font-semibold text-gray-800 text-sm">Dynamic SEO & Search Metadata</span>
+              <p className="text-xs text-gray-500">Configure custom URL slug, Google search title, description, and keywords</p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-sky-100">
+              <FormField label="Custom URL Slug (Optional)">
+                <Input
+                  placeholder="e.g. napa-extra-500mg"
+                  value={formData.slug}
+                  onChange={(e) => handleChange('slug', e.target.value)}
+                />
+              </FormField>
+              <FormField label="SEO Meta Title">
+                <Input
+                  placeholder="Meta title for Google search"
+                  value={formData.metaTitle}
+                  onChange={(e) => handleChange('metaTitle', e.target.value)}
+                />
+              </FormField>
+              <FormField label="SEO Keywords (comma-separated)" className="md:col-span-2">
+                <Input
+                  placeholder="e.g. paracetamol, fever, pain relief, medicine"
+                  value={formData.keywords}
+                  onChange={(e) => handleChange('keywords', e.target.value)}
+                />
+              </FormField>
+              <FormField label="SEO Meta Description" className="md:col-span-2">
+                <Textarea
+                  placeholder="Meta description for search engines and social sharing..."
+                  rows={2}
+                  value={formData.metaDescription}
+                  onChange={(e) => handleChange('metaDescription', e.target.value)}
+                />
+              </FormField>
+            </div>
+          </div>
 
           <div className="md:col-span-2">
             <label className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl cursor-pointer hover:bg-gray-100 transition">

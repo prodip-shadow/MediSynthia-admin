@@ -222,6 +222,27 @@ const ProductDetails = () => {
     }
   };
 
+  const handleToggleApproveComment = async (commentId) => {
+    try {
+      const res = await adminApi.toggleApproveComment(commentId);
+      if (res?.data?.success) {
+        const newStatus = res.data.data?.isApproved;
+        toast.success(newStatus ? 'Comment approved' : 'Comment unapproved');
+        setComments((prevComments) =>
+          prevComments.map((comment) =>
+            comment._id === commentId
+              ? { ...comment, isApproved: newStatus }
+              : comment
+          )
+        );
+      } else {
+        toast.error(res?.data?.message || 'Failed to update approval status');
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to update approval status');
+    }
+  };
+
   if (loading) {
     return (
       <div className="flex justify-center items-center min-h-[400px]">
@@ -527,15 +548,21 @@ const ProductDetails = () => {
                   </h3>
                   <div className="text-xs text-gray-600 space-y-1">
                     <p>
-                      <span className="text-gray-400">Added/Edited By: </span>
+                      <span className="text-gray-400">Created By: </span>
                       <strong className="text-gray-900">
-                        {product.editor || product.updatedBy || 'Central Admin'}
+                        {product.storeOwner?.shopName ? `${product.storeOwner.shopName} (Retailer)` : (product.createdBy?.username || product.createdBy?.name || 'Central Admin')}
+                      </strong>
+                    </p>
+                    <p>
+                      <span className="text-gray-400">Last Updated By: </span>
+                      <strong className="text-gray-900">
+                        {product.updatedBy?.username || product.updatedBy?.name || product.editor || (product.storeOwner?.shopName ? `${product.storeOwner.shopName} (Retailer)` : 'Central Admin')}
                       </strong>
                     </p>
                     <p>
                       <span className="text-gray-400">Store Sourcing: </span>
                       <strong className="text-gray-900">
-                        {product.storeOwner ? `${product.storeOwner.storeName || 'External Store'}` : 'MediSynthia Central Inventory'}
+                        {product.storeOwner ? `${product.storeOwner.shopName || product.storeOwner.storeName || 'External Retailer'}` : 'MediSynthia Central Inventory'}
                       </strong>
                     </p>
                     <p>
@@ -586,11 +613,20 @@ const ProductDetails = () => {
               {comments.map((comment) => (
                 <div key={comment._id} className="border rounded-xl p-4 bg-gray-50">
                   <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                    <div className="text-sm text-gray-600">
+                    <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-gray-800">
                         {comment.userId?.username || comment.userId?.email || 'Anonymous'}
                       </span>
-                      <span className="ml-2 text-xs text-gray-400">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${
+                          comment.isApproved
+                            ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                            : 'bg-amber-100 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {comment.isApproved ? 'Approved' : 'Pending Approval'}
+                      </span>
+                      <span className="text-xs text-gray-400">
                         {comment.createdAt ? new Date(comment.createdAt).toLocaleString() : ''}
                       </span>
                     </div>
@@ -607,16 +643,26 @@ const ProductDetails = () => {
                   <p className="mt-2 text-gray-700">{comment.content}</p>
 
                   <div className="mt-4">
-                    <div className="flex items-center gap-2 mb-3">
+                    <div className="flex items-center gap-3 mb-3 flex-wrap">
+                      <button
+                        onClick={() => handleToggleApproveComment(comment._id)}
+                        className={`text-sm font-semibold px-2.5 py-1 rounded-lg border transition ${
+                          comment.isApproved
+                            ? 'border-amber-300 text-amber-700 bg-amber-50 hover:bg-amber-100'
+                            : 'border-emerald-300 text-emerald-700 bg-emerald-50 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {comment.isApproved ? 'Unapprove' : 'Approve Comment'}
+                      </button>
                       <button
                         onClick={() => handleToggleReply(comment._id)}
-                        className="text-sm font-medium text-emerald-600 hover:text-emerald-700"
+                        className="text-sm font-medium text-emerald-600 hover:text-emerald-700 px-2 py-1 rounded hover:bg-emerald-50 transition"
                       >
                         {activeReplyId === comment._id ? 'Cancel Reply' : 'Reply'}
                       </button>
                       <button
                         onClick={() => handleDeleteComment(comment._id)}
-                        className="text-sm font-medium text-red-600 hover:text-red-700 ml-auto"
+                        className="text-sm font-medium text-red-600 hover:text-red-700 ml-auto px-2 py-1 rounded hover:bg-red-50 transition"
                       >
                         Delete
                       </button>

@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import {
   FileText, Search, RefreshCcw, Eye, Download,
   CheckCircle, XCircle, Clock, Trash2, User, Mail,
-  Calendar, Lock, Package, AlertCircle, Loader2, ChevronDown
+  Calendar, Lock, Package, AlertCircle, Loader2, ChevronDown, X
 } from "lucide-react";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
@@ -80,6 +80,11 @@ const PrescriptionListPage = () => {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [filterStatus, setFilterStatus] = useState("All");
+
+  // Purge old prescriptions by date states
+  const [purgeModalOpen, setPurgeModalOpen] = useState(false);
+  const [purgeDate, setPurgeDate] = useState("");
+  const [purging, setPurging] = useState(false);
 
   // Fetch all prescriptions by paginating through all backend pages
   const fetchPrescriptions = async () => {
@@ -242,6 +247,49 @@ const PrescriptionListPage = () => {
     }
   };
 
+  // Bulk purge old prescriptions before cutoff date
+  const handlePurgeOld = async () => {
+    if (!purgeDate) {
+      toast.error("Please select a cutoff date");
+      return;
+    }
+
+    const result = await Swal.fire({
+      title: "Purge Old Prescriptions?",
+      html: `Are you sure you want to permanently delete all prescriptions uploaded before <b>${purgeDate}</b>?<br/><span class="text-xs text-red-500 font-semibold mt-1 block">⚠️ This action cannot be reversed.</span>`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+      cancelButtonColor: "#6b7280",
+      confirmButtonText: "Yes, Purge Now",
+      cancelButtonText: "Cancel",
+    });
+
+    if (!result.isConfirmed) return;
+
+    try {
+      setPurging(true);
+      const res = await adminApi.deleteOldPrescriptions(purgeDate);
+      if (res?.data?.success) {
+        Swal.fire({
+          title: "Cleaned Successfully!",
+          text: res.data.message || "Old prescriptions deleted successfully.",
+          icon: "success",
+          confirmButtonColor: "#10b981",
+        });
+        setPurgeModalOpen(false);
+        setPurgeDate("");
+        fetchPrescriptions();
+      } else {
+        toast.error(res?.data?.message || "Failed to purge prescriptions");
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || "Failed to purge prescriptions");
+    } finally {
+      setPurging(false);
+    }
+  };
+
   const handleSearch = async (e) => {
     e.preventDefault();
     if (!search.trim()) {
@@ -351,12 +399,21 @@ const PrescriptionListPage = () => {
             )}
           </form>
 
-          <button
-            onClick={handleRefresh}
-            className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
-          >
-            <RefreshCcw size={16} /> <span className="text-sm">Refresh</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setPurgeModalOpen(true)}
+              className="flex items-center gap-2 bg-red-500/80 hover:bg-red-600 text-white px-3 py-2 rounded-lg transition font-medium text-sm shadow-sm"
+              title="Delete old prescriptions before a date"
+            >
+              <Trash2 size={16} /> <span>Clean Old</span>
+            </button>
+            <button
+              onClick={handleRefresh}
+              className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
+            >
+              <RefreshCcw size={16} /> <span className="text-sm">Refresh</span>
+            </button>
+          </div>
         </div>
       </motion.div>
 
@@ -594,6 +651,80 @@ const PrescriptionListPage = () => {
           </button>
         </div>
       </div>
+
+      {/* Bulk Delete / Purge Modal */}
+      {purgeModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-100 animate-in fade-in zoom-in duration-200">
+            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
+              <div className="flex items-center gap-2 text-red-600 font-bold text-base">
+                <Trash2 className="w-5 h-5" />
+                <h3>Purge Old Prescriptions</h3>
+              </div>
+              <button
+                onClick={() => setPurgeModalOpen(false)}
+                className="text-gray-400 hover:text-gray-600 p-1 rounded-full transition"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <p className="text-sm text-gray-600">
+                Select a cutoff date. All prescriptions uploaded <b className="text-gray-900">before this date</b> will be permanently removed to free database space.
+              </p>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1.5">
+                  Cutoff Date
+                </label>
+                <div className="relative">
+                  <Calendar className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+                  <input
+                    type="date"
+                    value={purgeDate}
+                    onChange={(e) => setPurgeDate(e.target.value)}
+                    className="w-full pl-9 pr-3 py-2 border border-gray-300 rounded-xl text-sm focus:ring-2 focus:ring-red-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3 bg-red-50 rounded-xl border border-red-100 text-xs text-red-700 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-red-500" />
+                <span>
+                  <b>Caution:</b> This operation permanently deletes database records and stored prescription images before the chosen date.
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={() => setPurgeModalOpen(false)}
+                className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handlePurgeOld}
+                disabled={purging || !purgeDate}
+                className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-semibold rounded-xl shadow-md transition"
+              >
+                {purging ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" /> Purging...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="w-3.5 h-3.5" /> Confirm Purge
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
