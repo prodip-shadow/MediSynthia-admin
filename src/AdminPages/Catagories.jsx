@@ -185,12 +185,30 @@ const Catagories = () => {
   });
   const [imagePreview, setImagePreview] = useState(null);
   const [imageFile, setImageFile] = useState(null);
+  const [homepageBanners, setHomepageBanners] = useState([]);
+  const [bannerMode, setBannerMode] = useState("none"); // 'none' | 'homepage' | 'upload'
+  const [selectedBannerUrl, setSelectedBannerUrl] = useState("");
+  const [bannerFile, setBannerFile] = useState(null);
+  const [bannerPreview, setBannerPreview] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const [totalCategory, setTotalCategory] = useState([]);
 
   useEffect(() => {
     fetchCategories();
+    fetchHomepageBanners();
   }, []);
+
+  const fetchHomepageBanners = async () => {
+    try {
+      const res = await adminApi.getAllBanners();
+      const list = res.data?.banners || res.data?.data || res.data || [];
+      if (Array.isArray(list)) {
+        setHomepageBanners(list);
+      }
+    } catch {
+      // silent
+    }
+  };
 
   // Inside fetchCategories
   const fetchCategories = async () => {
@@ -347,6 +365,13 @@ const Catagories = () => {
       if (imageFile) {
         data.append("image", imageFile);
       }
+      if (bannerMode === "upload" && bannerFile) {
+        data.append("banner", bannerFile);
+      } else if (bannerMode === "homepage" && selectedBannerUrl) {
+        data.append("bannerUrl", selectedBannerUrl);
+      } else if (bannerMode === "none") {
+        data.append("bannerUrl", "");
+      }
 
       let response;
       if (editingCategory) {
@@ -376,6 +401,10 @@ const Catagories = () => {
     setFormData({ name: "", discountPercentage: "", description: "" });
     setImagePreview(null);
     setImageFile(null);
+    setBannerMode("none");
+    setSelectedBannerUrl("");
+    setBannerFile(null);
+    setBannerPreview(null);
     setEditingCategory(null);
     setFormErrors({});
   };
@@ -390,6 +419,24 @@ const Catagories = () => {
     // Handle image URL from backend
     setImagePreview(category.imageUrl || category.image || null);
     setImageFile(null);
+
+    if (category.bannerUrl) {
+      const isFromHomepage = homepageBanners.some((b) => b.addImgUrl === category.bannerUrl);
+      if (isFromHomepage) {
+        setBannerMode("homepage");
+        setSelectedBannerUrl(category.bannerUrl);
+        setBannerPreview(category.bannerUrl);
+      } else {
+        setBannerMode("upload");
+        setSelectedBannerUrl("");
+        setBannerPreview(category.bannerUrl);
+      }
+    } else {
+      setBannerMode("none");
+      setSelectedBannerUrl("");
+      setBannerPreview(null);
+    }
+    setBannerFile(null);
     setIsModalOpen(true);
   };
 
@@ -612,6 +659,116 @@ const Catagories = () => {
             currentImage={imagePreview}
             loading={loading}
           />
+
+          {/* Category Banner (Optional) */}
+          <FormField label="Category Banner (Optional — shows only on this Category page)">
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: "none", label: "No Banner" },
+                  { id: "homepage", label: "From Homepage" },
+                  { id: "upload", label: "Upload New" },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setBannerMode(opt.id);
+                      if (opt.id === "none") {
+                        setSelectedBannerUrl("");
+                        setBannerFile(null);
+                        setBannerPreview(null);
+                      }
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold border transition ${
+                      bannerMode === opt.id
+                        ? "bg-emerald-600 text-white border-emerald-600 shadow-sm"
+                        : "bg-gray-50 text-gray-700 border-gray-200 hover:border-emerald-300"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {bannerMode === "homepage" && (
+                <div className="space-y-2">
+                  {homepageBanners.length === 0 ? (
+                    <p className="text-xs text-gray-500 bg-gray-50 p-3 rounded-xl border border-gray-200">
+                      No homepage banners found. Upload one in Carousel or choose &quot;Upload New&quot;.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-40 overflow-y-auto p-1">
+                      {homepageBanners.map((b) => {
+                        const isSelected = selectedBannerUrl === b.addImgUrl;
+                        return (
+                          <button
+                            key={b._id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedBannerUrl(b.addImgUrl);
+                              setBannerPreview(b.addImgUrl);
+                              setBannerFile(null);
+                            }}
+                            className={`relative rounded-xl overflow-hidden border-2 aspect-[16/7] transition ${
+                              isSelected
+                                ? "border-emerald-600 ring-2 ring-emerald-200"
+                                : "border-gray-200 hover:border-emerald-300"
+                            }`}
+                          >
+                            <img
+                              src={getImageUrl(b.addImgUrl)}
+                              alt={b.addDescription || "Homepage Banner"}
+                              className="w-full h-full object-cover"
+                            />
+                            {isSelected && (
+                              <span className="absolute top-1 right-1 bg-emerald-600 text-white rounded-full p-0.5">
+                                <CheckCircle className="w-3.5 h-3.5" />
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {bannerMode === "upload" && (
+                <div className="space-y-2">
+                  <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 hover:border-emerald-400 rounded-xl p-4 cursor-pointer bg-gray-50 transition">
+                    <Upload className="w-5 h-5 text-emerald-600 mb-1" />
+                    <span className="text-xs font-medium text-gray-700">
+                      Click to upload category banner (won&apos;t show on Homepage)
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          setBannerFile(f);
+                          setBannerPreview(URL.createObjectURL(f));
+                          setSelectedBannerUrl("");
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {bannerMode !== "none" && bannerPreview && (
+                <div className="relative rounded-xl overflow-hidden border border-gray-200 aspect-[16/5] bg-gray-100">
+                  <img
+                    src={getImageUrl(bannerPreview)}
+                    alt="Category Banner Preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+            </div>
+          </FormField>
 
           <FormField label="Category Name" required error={formErrors.name}>
             <Input

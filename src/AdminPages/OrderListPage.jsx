@@ -163,6 +163,11 @@ function OrderListPage() {
         return;
       }
 
+      if (normalizedStatus === 'Delivered') {
+        navigate(`/order/${orderId}`);
+        return;
+      }
+
       setUpdatingOrderId(orderId);
 
       const response = await adminApi.updateOrderStatus(orderId, { orderStatus: normalizedStatus });

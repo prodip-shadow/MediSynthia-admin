@@ -204,6 +204,11 @@ export default function AdminNavbar() {
       to: "/coupons",
       icon: <Ticket className="w-4 h-4" />,
     },
+    {
+      name: "MediSynthia Chat",
+      to: "/messenger",
+      icon: <MessageCircle className="w-4 h-4" />,
+    },
   ];
 
   // Secondary items in "More" dropdown
@@ -238,12 +243,6 @@ export default function AdminNavbar() {
       to: "/carousel",
       icon: <Sparkles className="w-4 h-4 text-amber-500" />,
       desc: "Promotional hero banners",
-    },
-    {
-      name: "Messenger Chat",
-      to: "/messenger",
-      icon: <MessageCircle className="w-4 h-4 text-cyan-600" />,
-      desc: "Live customer chat inquiries",
     },
     {
       name: "Categories",

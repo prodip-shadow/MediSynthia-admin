@@ -23,6 +23,8 @@ import {
   Check,
   Send,
   Trash2,
+  Pencil,
+  Plus,
 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
 import { toast } from "react-toastify";
@@ -54,6 +56,15 @@ export default function RequisitionsPage() {
   const [fulfillmentItems, setFulfillmentItems] = useState([]);
   const [adminNotes, setAdminNotes] = useState("");
   const [submittingFulfill, setSubmittingFulfill] = useState(false);
+
+  // Admin Edit Requisition Modal States
+  const [editingReq, setEditingReq] = useState(null);
+  const [editItems, setEditItems] = useState([]);
+  const [editNotes, setEditNotes] = useState("");
+  const [submittingEdit, setSubmittingEdit] = useState(false);
+
+  // Challan Delivery Status Update
+  const [updatingChallanStatus, setUpdatingChallanStatus] = useState(false);
 
   const fetchRequisitions = async () => {
     try {
@@ -174,7 +185,7 @@ export default function RequisitionsPage() {
 
       const res = await adminApi.fulfillRequisitionByAdmin(fulfillingReq._id, payload);
       if (res.data?.success) {
-        toast.success(res.data.message || "Medicines supplied and Challan issued successfully!");
+        toast.success(res.data.message || "Medicines supplied and Invoice issued successfully!");
         const newReq = res.data.requisition;
         const newFul = res.data.fulfillment;
         setFulfillingReq(null);
@@ -200,6 +211,73 @@ export default function RequisitionsPage() {
 
   const handlePrintChallan = () => {
     window.print();
+  };
+
+  const handleOpenEditModal = (req) => {
+    setEditingReq(req);
+    setEditItems(
+      (req.items || []).map((it) => ({
+        medicineName: it.medicineName || "",
+        genericName: it.genericName || "",
+        quantityRequired: it.quantityRequired || 1,
+        unit: it.unit || "box",
+      }))
+    );
+    setEditNotes(req.notes || "");
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingReq) return;
+    const validItems = editItems.filter(
+      (it) => it.medicineName.trim() && Number(it.quantityRequired) > 0
+    );
+    if (validItems.length === 0) {
+      toast.error("Please provide at least one medicine with valid quantity");
+      return;
+    }
+
+    setSubmittingEdit(true);
+    try {
+      const res = await adminApi.updateRequisition(editingReq._id, {
+        items: validItems.map((it) => ({
+          ...it,
+          quantityRequired: Number(it.quantityRequired),
+        })),
+        notes: editNotes,
+      });
+      if (res.data?.success) {
+        toast.success(res.data.message || "Requisition updated successfully");
+        setEditingReq(null);
+        fetchRequisitions();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to update requisition");
+    } finally {
+      setSubmittingEdit(false);
+    }
+  };
+
+  const handleUpdateChallanStatus = async (challanNumber, newStatus) => {
+    if (!challanNumber || !newStatus) return;
+    setUpdatingChallanStatus(true);
+    try {
+      const res = await adminApi.updateChallanDeliveryStatus(challanNumber, newStatus);
+      if (res.data?.success) {
+        toast.success(res.data.message || `Challan status updated to ${newStatus}`);
+        setChallanDetailsData((prev) =>
+          prev ? { ...prev, deliveryStatus: newStatus } : prev
+        );
+        setSelectedFulfillment((prev) =>
+          prev ? { ...prev, deliveryStatus: newStatus } : prev
+        );
+        fetchRequisitions();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to update challan status");
+    } finally {
+      setUpdatingChallanStatus(false);
+    }
   };
 
   const handleDeleteRequisition = async (reqItem) => {
@@ -268,7 +346,7 @@ export default function RequisitionsPage() {
               <FileSpreadsheet className="w-6 h-6 text-emerald-200" />
             </span>
             <h1 className="text-2xl font-bold tracking-tight">
-              B2B Medicine Requisitions & Transfer Challans
+              B2B Medicine Requisitions &amp; Transfer Invoices
             </h1>
           </div>
           <p className="text-sm text-emerald-100 mt-1 max-w-2xl">
@@ -292,7 +370,7 @@ export default function RequisitionsPage() {
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by Requisition ID, Challan, or Medicine..."
+            placeholder="Search by Requisition ID, Invoice, or Medicine..."
             className="w-full pl-10 pr-4 py-2 rounded-lg border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 text-sm"
           />
         </form>
@@ -352,7 +430,7 @@ export default function RequisitionsPage() {
                   <th className="py-3.5 px-4">Requisition ID</th>
                   <th className="py-3.5 px-4">Requesting Store</th>
                   <th className="py-3.5 px-4">Requested Medicines</th>
-                  <th className="py-3.5 px-4">Fulfillments & Challans</th>
+                  <th className="py-3.5 px-4">Fulfillments &amp; Invoices</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4 text-center">Action</th>
                   <th className="py-3.5 px-4 text-right">Date</th>
@@ -417,13 +495,22 @@ export default function RequisitionsPage() {
                         )}
 
                         {req.status !== "fulfilled" && req.status !== "cancelled" && (
-                          <button
-                            onClick={() => handleDeleteRequisition(req)}
-                            className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg border border-red-100 transition cursor-pointer"
-                            title={req.fulfillments?.length > 0 ? "Cancel Requisition" : "Delete Requisition"}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
+                          <>
+                            <button
+                              onClick={() => handleOpenEditModal(req)}
+                              className="p-1.5 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg border border-blue-100 transition cursor-pointer"
+                              title="Edit Requisition"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteRequisition(req)}
+                              className="p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg border border-red-100 transition cursor-pointer"
+                              title={req.fulfillments?.length > 0 ? "Cancel Requisition" : "Delete Requisition"}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         )}
                       </div>
                     </td>
@@ -487,7 +574,7 @@ export default function RequisitionsPage() {
                   <div className="flex items-center gap-2">
                     <PackagePlus className="w-5 h-5 text-emerald-200" />
                     <h3 className="font-bold text-base">
-                      Fulfill Requisition & Issue Challan (Admin Supply)
+                      Fulfill Requisition &amp; Issue Invoice (Admin Supply)
                     </h3>
                   </div>
                   <p className="text-xs text-emerald-100 mt-0.5">
@@ -585,7 +672,7 @@ export default function RequisitionsPage() {
                       Medicine Items to Supply & Price
                     </label>
                     <span className="text-[11px] text-gray-500">
-                      Check items to include on Challan
+                      Check items to include on Invoice
                     </span>
                   </div>
 
@@ -716,11 +803,11 @@ export default function RequisitionsPage() {
                     >
                       {submittingFulfill ? (
                         <>
-                          <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Issuing Challan...
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" /> Issuing Invoice...
                         </>
                       ) : (
                         <>
-                          <Send className="w-3.5 h-3.5" /> Confirm & Issue Challan
+                          <Send className="w-3.5 h-3.5" /> Confirm &amp; Issue Invoice
                         </>
                       )}
                     </button>
@@ -755,10 +842,30 @@ export default function RequisitionsPage() {
                 <div className="flex items-center gap-2">
                   <FileCheck className="w-5 h-5 text-emerald-600" />
                   <span className="font-bold text-gray-800 text-sm">
-                    Inter-Pharmacy Delivery Challan Document
+                    Inter-Pharmacy Delivery Invoice Document
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <select
+                    value={
+                      challanDetailsData?.deliveryStatus ||
+                      selectedFulfillment?.deliveryStatus ||
+                      "ready_for_pickup"
+                    }
+                    disabled={updatingChallanStatus}
+                    onChange={(e) =>
+                      handleUpdateChallanStatus(
+                        selectedFulfillment.challanNumber,
+                        e.target.value
+                      )
+                    }
+                    className="px-2.5 py-1.5 bg-white border border-gray-300 rounded-lg text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 cursor-pointer"
+                    title="Update Challan Delivery Status"
+                  >
+                    <option value="ready_for_pickup">Ready for Pickup</option>
+                    <option value="dispatched">Dispatched</option>
+                    <option value="received">Received</option>
+                  </select>
                   <button
                     onClick={handlePrintChallan}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow transition cursor-pointer"
@@ -791,12 +898,12 @@ export default function RequisitionsPage() {
                           MEDISYNTHIA
                         </h1>
                         <p className="text-xs text-gray-500 uppercase tracking-widest font-semibold">
-                          Inter-Store Medicine Transfer Challan
+                          Inter-Store Medicine Transfer Invoice
                         </p>
                       </div>
                       <div className="text-right">
                         <div className="text-sm font-mono font-bold text-gray-800">
-                          CHALLAN NO: {activeChallan.challanNumber || selectedFulfillment.challanNumber}
+                          INVOICE NO: {String(activeChallan.challanNumber || selectedFulfillment.challanNumber || "").replace(/^CHAL-/i, "INV-")}
                         </div>
                         <div className="text-xs text-gray-500">
                           Date: {new Date(activeChallan.date || activeChallan.createdAt || selectedFulfillment.fulfilledAt || Date.now()).toLocaleDateString()}
@@ -941,6 +1048,168 @@ export default function RequisitionsPage() {
                   </div>
                 );
               })()}
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* Admin Edit Requisition Modal */}
+      <AnimatePresence>
+        {editingReq && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => !submittingEdit && setEditingReq(null)}
+              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95 }}
+              className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto z-10 border border-gray-100"
+            >
+              <div className="flex items-center justify-between p-5 border-b border-gray-100 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-t-2xl">
+                <div>
+                  <h3 className="font-bold text-base flex items-center gap-2">
+                    <Pencil className="w-4 h-4" /> Edit Requisition #{editingReq.requisitionId || editingReq._id}
+                  </h3>
+                  <p className="text-xs text-blue-100 mt-0.5">
+                    {editingReq.requestingStore?.storeName || "Pharmacy"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => !submittingEdit && setEditingReq(null)}
+                  className="p-1.5 hover:bg-white/20 rounded-full text-white transition"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleEditSubmit} className="p-6 space-y-4">
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold uppercase tracking-wider text-gray-600">
+                      Medicine Items
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditItems((prev) => [
+                          ...prev,
+                          { medicineName: "", genericName: "", quantityRequired: 1, unit: "box" },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700"
+                    >
+                      <Plus className="w-3.5 h-3.5" /> Add Item
+                    </button>
+                  </div>
+
+                  {editItems.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-gray-50 p-3 rounded-xl border border-gray-200"
+                    >
+                      <input
+                        type="text"
+                        required
+                        placeholder="Medicine Name"
+                        value={item.medicineName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, medicineName: val } : it))
+                          );
+                        }}
+                        className="sm:col-span-4 px-3 py-2 text-xs border border-gray-300 rounded-lg bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Generic Name"
+                        value={item.genericName}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, genericName: val } : it))
+                          );
+                        }}
+                        className="sm:col-span-3 px-3 py-2 text-xs border border-gray-300 rounded-lg bg-white"
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        placeholder="Qty"
+                        value={item.quantityRequired}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, quantityRequired: val } : it))
+                          );
+                        }}
+                        className="sm:col-span-2 px-3 py-2 text-xs border border-gray-300 rounded-lg bg-white"
+                      />
+                      <input
+                        type="text"
+                        placeholder="Unit"
+                        value={item.unit}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setEditItems((prev) =>
+                            prev.map((it, i) => (i === idx ? { ...it, unit: val } : it))
+                          );
+                        }}
+                        className="sm:col-span-2 px-3 py-2 text-xs border border-gray-300 rounded-lg bg-white"
+                      />
+                      <button
+                        type="button"
+                        disabled={editItems.length <= 1}
+                        onClick={() =>
+                          setEditItems((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        className="sm:col-span-1 p-2 text-red-500 hover:bg-red-50 rounded-lg disabled:opacity-30 flex justify-center"
+                        title="Remove Item"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 mb-1">
+                    Notes
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={editNotes}
+                    onChange={(e) => setEditNotes(e.target.value)}
+                    placeholder="Optional notes..."
+                    className="w-full px-3 py-2 text-xs border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                  <button
+                    type="button"
+                    disabled={submittingEdit}
+                    onClick={() => setEditingReq(null)}
+                    className="px-4 py-2 border border-gray-300 text-gray-700 rounded-xl text-xs font-bold hover:bg-gray-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submittingEdit}
+                    className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold disabled:opacity-50"
+                  >
+                    {submittingEdit ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         )}

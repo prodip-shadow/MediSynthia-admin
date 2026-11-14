@@ -17,7 +17,8 @@ import {
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  AlertCircle
+  AlertCircle,
+  MessageCircle
 } from 'lucide-react';
 import { adminApi, API_URL } from '../api/adminApi';
 import toast from 'react-hot-toast';
@@ -322,6 +323,28 @@ function PrescriptionDetailsPage() {
 
             {/* Action Buttons */}
             <div className="mt-4 space-y-2 md:space-y-3">
+              {status === 'Approved' && userId?._id && (
+                <button
+                  onClick={() =>
+                    navigate('/messenger', {
+                      state: {
+                        chatUser: {
+                          _id: userId._id,
+                          username: userId.username || userId.name || 'Patient',
+                          name: userId.name || userId.username || 'Patient',
+                          email: userId.email,
+                          phone: userId.phone,
+                        },
+                      },
+                    })
+                  }
+                  className="w-full flex items-center justify-center gap-1.5 md:gap-2 px-3 md:px-4 py-2.5 md:py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-lg md:rounded-xl transition font-medium text-sm md:text-base shadow-sm"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Live Chat with Patient
+                </button>
+              )}
+
               {/* View User Details Button */}
               <button
                 onClick={() => navigate(`/user/${userId?._id}`)}

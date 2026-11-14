@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import {
   FileText, Search, RefreshCcw, Eye, Download,
   CheckCircle, XCircle, Clock, Trash2, User, Mail,
-  Calendar, Lock, Package, AlertCircle, Loader2, ChevronDown, X
+  Calendar, Lock, Package, AlertCircle, Loader2, ChevronDown, X, MessageCircle
 } from "lucide-react";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
@@ -80,6 +80,7 @@ const PrescriptionListPage = () => {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [filterStatus, setFilterStatus] = useState("All");
+  const [sortBy, setSortBy] = useState("newest");
 
   // Purge old prescriptions by date states
   const [purgeModalOpen, setPurgeModalOpen] = useState(false);
@@ -161,7 +162,7 @@ const PrescriptionListPage = () => {
 
   useEffect(() => {
     setPage(1);
-  }, [search, filterStatus]);
+  }, [search, filterStatus, sortBy]);
 
   // Compute stats based on all loaded prescriptions
   const pendingCount = prescriptions.filter(p => p.status === "Pending").length;
@@ -188,9 +189,35 @@ const PrescriptionListPage = () => {
     return matchesSearch && matchesStatus;
   });
 
-  // Paginate the filtered results
-  const totalFilteredPages = Math.ceil(allFilteredPrescriptions.length / limit);
-  const filteredPrescriptions = allFilteredPrescriptions.slice(
+  // Sort filtered prescriptions (latest first by default)
+  const sortedPrescriptions = [...allFilteredPrescriptions].sort((a, b) => {
+    const dateA = new Date(a.dateIssued || a.createdAt || a.uploadedAt || 0).getTime();
+    const dateB = new Date(b.dateIssued || b.createdAt || b.uploadedAt || 0).getTime();
+
+    switch (sortBy) {
+      case "oldest":
+        return dateA - dateB;
+      case "name_asc":
+        return (a.userId?.username || a.userId?.name || "").localeCompare(
+          b.userId?.username || b.userId?.name || ""
+        );
+      case "name_desc":
+        return (b.userId?.username || b.userId?.name || "").localeCompare(
+          a.userId?.username || a.userId?.name || ""
+        );
+      case "status": {
+        const order = { Pending: 1, Approved: 2, Rejected: 3 };
+        return (order[a.status] || 99) - (order[b.status] || 99);
+      }
+      case "newest":
+      default:
+        return dateB - dateA;
+    }
+  });
+
+  // Paginate the sorted results
+  const totalFilteredPages = Math.ceil(sortedPrescriptions.length / limit);
+  const filteredPrescriptions = sortedPrescriptions.slice(
     (page - 1) * limit,
     page * limit
   );
@@ -313,6 +340,7 @@ const PrescriptionListPage = () => {
   const handleRefresh = () => {
     setSearch("");
     setFilterStatus("All");
+    setSortBy("newest");
     setPage(1);
     fetchPrescriptions();
   };
@@ -399,7 +427,19 @@ const PrescriptionListPage = () => {
             )}
           </form>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              aria-label="Sort prescriptions"
+              className="rounded-lg bg-white/95 text-gray-800 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-white shadow-sm cursor-pointer"
+            >
+              <option value="newest">Sort: Latest First</option>
+              <option value="oldest">Sort: Oldest First</option>
+              <option value="name_asc">Sort: User (A → Z)</option>
+              <option value="name_desc">Sort: User (Z → A)</option>
+              <option value="status">Sort: Status</option>
+            </select>
             <button
               onClick={() => setPurgeModalOpen(true)}
               className="flex items-center gap-2 bg-red-500/80 hover:bg-red-600 text-white px-3 py-2 rounded-lg transition font-medium text-sm shadow-sm"
@@ -521,33 +561,59 @@ const PrescriptionListPage = () => {
                       </p>
                     </td>
                     <td className="px-6 py-4 text-gray-600">
-                      {prescription.dateIssued
-                        ?
-                        new Date().toLocaleDateString("en-GB", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        })
+                      {(prescription.dateIssued || prescription.createdAt)
+                        ? new Date(prescription.dateIssued || prescription.createdAt).toLocaleString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                          })
                         : "—"
                       }
                     </td>
                     <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-                      <div className="relative">
-                        <select
-                          value={prescription.status}
-                          onChange={(e) => {
-                            handleStatusChange(prescription._id, e.target.value);
-                          }}
-                          className={`appearance-none cursor-pointer px-3 py-2 pr-8 rounded-full text-sm font-medium outline-none transition
-                            ${statusConfig[prescription.status]?.className || 'bg-gray-100 text-gray-700'}
-                            hover:shadow-lg`}
-                        >
-                          {statusOptions.map((status) => (
-                            <option key={status} value={status}>
-                              {status}
-                            </option>
-                          ))}
-                        </select>
+                      <div className="flex items-center gap-2">
+                        <div className="relative">
+                          <select
+                            value={prescription.status}
+                            onChange={(e) => {
+                              handleStatusChange(prescription._id, e.target.value);
+                            }}
+                            className={`appearance-none cursor-pointer px-3 py-2 pr-8 rounded-full text-sm font-medium outline-none transition
+                              ${statusConfig[prescription.status]?.className || 'bg-gray-100 text-gray-700'}
+                              hover:shadow-lg`}
+                          >
+                            {statusOptions.map((status) => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        {prescription.status === 'Approved' && prescription.userId?._id && (
+                          <button
+                            onClick={() =>
+                              navigate('/messenger', {
+                                state: {
+                                  chatUser: {
+                                    _id: prescription.userId._id,
+                                    username: prescription.userId.username || prescription.userId.name || 'Patient',
+                                    name: prescription.userId.name || prescription.userId.username || 'Patient',
+                                    email: prescription.userId.email,
+                                    phone: prescription.userId.phone,
+                                  },
+                                },
+                              })
+                            }
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium shadow-sm transition"
+                            title="Live Chat with Patient"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            Chat
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -613,8 +679,15 @@ const PrescriptionListPage = () => {
                   <div className="flex items-center gap-2 text-gray-600">
                     <Calendar className="w-4 h-4" />
                     <span>
-                      {prescription.createdAt
-                        ? new Date(prescription.createdAt).toLocaleDateString()
+                      {(prescription.dateIssued || prescription.createdAt)
+                        ? new Date(prescription.dateIssued || prescription.createdAt).toLocaleString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            hour12: true,
+                          })
                         : "—"
                       }
                     </span>

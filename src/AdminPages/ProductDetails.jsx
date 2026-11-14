@@ -289,7 +289,56 @@ const ProductDetails = () => {
           <ArrowLeft className="w-4 h-4" /> Back to Products
         </button>
         
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
+          <button
+            onClick={async () => {
+              const currentPct = Number(product.discountPercentage) || 0;
+              const result = await Swal.fire({
+                title: 'Manage Product Discount',
+                input: 'number',
+                inputLabel: 'Discount Percentage (0 - 100%)',
+                inputValue: currentPct,
+                inputAttributes: { min: 0, max: 100, step: 0.5 },
+                showCancelButton: true,
+                showDenyButton: currentPct > 0,
+                confirmButtonText: 'Save Discount',
+                denyButtonText: 'Remove Discount',
+                confirmButtonColor: '#10b981',
+                denyButtonColor: '#ef4444',
+                inputValidator: (value) => {
+                  const num = Number(value);
+                  if (value === '' || isNaN(num) || num < 0 || num > 100) {
+                    return 'Please enter a valid percentage between 0 and 100';
+                  }
+                },
+              });
+
+              if (result.isConfirmed) {
+                try {
+                  const res = await adminApi.updateProductDiscount(id, Number(result.value));
+                  if (res.data?.product) {
+                    setProduct((prev) => ({ ...prev, discountPercentage: res.data.product.discountPercentage }));
+                  }
+                  toast.success(res.data?.message || 'Product discount updated');
+                } catch (err) {
+                  toast.error(err?.response?.data?.message || 'Failed to update discount');
+                }
+              } else if (result.isDenied) {
+                try {
+                  const res = await adminApi.removeProductDiscount(id);
+                  if (res.data?.product) {
+                    setProduct((prev) => ({ ...prev, discountPercentage: 0 }));
+                  }
+                  toast.success(res.data?.message || 'Product discount removed');
+                } catch (err) {
+                  toast.error(err?.response?.data?.message || 'Failed to remove discount');
+                }
+              }
+            }}
+            className="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl transition-all duration-200 font-medium shadow-md hover:shadow-lg"
+          >
+            <Percent className="w-4 h-4" /> Discount
+          </button>
           <button
             onClick={() => navigate(`/products-list?edit=${id}`)}
             className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl transition-all duration-200 font-medium shadow-md hover:shadow-lg"

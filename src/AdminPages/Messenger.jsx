@@ -1,14 +1,17 @@
 
 import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { io } from 'socket.io-client';
 import toast from 'react-hot-toast';
 import { 
-  Search, Send, Paperclip, Smile, ArrowLeft, 
+  Search, Send, Paperclip, ArrowLeft, 
   Check, CheckCheck, File, Image as ImageIcon,
-  MessageCircle, Archive, Star, Trash2, RefreshCw, WifiOff
+  MessageCircle, Archive, Star, Trash2, RefreshCw, WifiOff, ExternalLink
 } from 'lucide-react';
 import { adminApi } from '../api/adminApi';
+
+const BACKEND_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
 const getInitials = (name) => {
   if (!name) return '?';
@@ -35,7 +38,13 @@ const formatChatTime = (date) => {
 };
 
 const MessageBubble = ({ message, isOwnMessage }) => {
-  const isFile = message.fileUrl;
+  const isFile = Boolean(message.fileUrl);
+  const fullFileUrl = isFile
+    ? (message.fileUrl.startsWith('http') ? message.fileUrl : `${BACKEND_URL}${message.fileUrl}`)
+    : '';
+  const isImage =
+    isFile &&
+    (message.fileType?.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(message.fileUrl));
   
   return (
     <motion.div
@@ -50,16 +59,35 @@ const MessageBubble = ({ message, isOwnMessage }) => {
         )}
         
         {isFile ? (
-          <div className="flex items-center gap-3 p-2 bg-black/5 rounded-lg">
-            <div className={`p-2 rounded-lg ${isOwnMessage ? 'bg-white/20' : 'bg-gray-100'}`}>
-              <File className="w-6 h-6" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{message.fileName || 'File'}</p>
-              <p className={`text-xs ${isOwnMessage ? 'text-emerald-100' : 'text-gray-400'}`}>
-                {message.fileType} - {Math.round((message.fileSize || 0) / 1024)}KB
-              </p>
-            </div>
+          <div className="space-y-2">
+            {isImage ? (
+              <a href={fullFileUrl} target="_blank" rel="noopener noreferrer" className="block">
+                <img
+                  src={fullFileUrl}
+                  alt={message.fileName || 'Attachment'}
+                  className="max-w-full max-h-64 rounded-xl object-cover border border-black/10 hover:opacity-95 transition"
+                />
+              </a>
+            ) : (
+              <a
+                href={fullFileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`flex items-center gap-3 p-2.5 rounded-xl transition ${isOwnMessage ? 'bg-white/15 hover:bg-white/25' : 'bg-gray-50 hover:bg-gray-100 border border-gray-200'}`}
+              >
+                <div className={`p-2 rounded-lg ${isOwnMessage ? 'bg-white/20' : 'bg-emerald-50 text-emerald-600'}`}>
+                  <File className="w-5 h-5" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium truncate">{message.fileName || 'Document'}</p>
+                  <p className={`text-xs ${isOwnMessage ? 'text-emerald-100' : 'text-gray-400'}`}>
+                    {message.fileType || 'File'} {message.fileSize ? `- ${Math.round(message.fileSize / 1024)}KB` : ''}
+                  </p>
+                </div>
+                <ExternalLink className="w-4 h-4 shrink-0 opacity-75" />
+              </a>
+            )}
+            {message.message && <p className="text-sm leading-relaxed">{message.message}</p>}
           </div>
         ) : (
           <p className="text-sm leading-relaxed">{message.message}</p>
@@ -137,7 +165,7 @@ const EmptyChatState = () => (
       transition={{ delay: 0.1 }}
       className="text-2xl font-bold text-gray-600"
     >
-      WhatsApp Messenger
+      MediSynthia Chat
     </motion.h2>
     <motion.p 
       initial={{ y: 20, opacity: 0 }}
@@ -173,10 +201,11 @@ const DateSeparator = ({ date }) => {
   );
 };
 
-const ChatArea = ({ selectedUser, messages, onSendMessage, loading, isConnected }) => {
+const ChatArea = ({ selectedUser, messages, onSendMessage, onSendFile, uploadingFile, loading, isConnected }) => {
   const [newMessage, setNewMessage] = useState('');
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  const fileInputRef = useRef(null);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -301,21 +330,34 @@ const ChatArea = ({ selectedUser, messages, onSendMessage, loading, isConnected 
         className="bg-white/90 backdrop-blur-sm px-4 py-3 border-t border-gray-100"
       >
         <div className="flex items-center gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,.pdf,.doc,.docx,.txt"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file && onSendFile) {
+                onSendFile(file, newMessage.trim());
+                setNewMessage('');
+              }
+              e.target.value = '';
+            }}
+          />
           <motion.button
             type="button"
+            disabled={uploadingFile}
+            onClick={() => fileInputRef.current?.click()}
             whileHover={{ scale: 1.1 }}
             whileTap={{ scale: 0.9 }}
-            className="p-2.5 hover:bg-gray-100 rounded-full transition text-gray-400 hover:text-gray-600"
+            title="Attach image or document"
+            className="p-2.5 hover:bg-emerald-50 rounded-full transition text-gray-500 hover:text-emerald-600 disabled:opacity-50"
           >
-            <Smile className="w-5 h-5" />
-          </motion.button>
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.9 }}
-            className="p-2.5 hover:bg-gray-100 rounded-full transition text-gray-400 hover:text-gray-600"
-          >
-            <Paperclip className="w-5 h-5" />
+            {uploadingFile ? (
+              <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+            ) : (
+              <Paperclip className="w-5 h-5" />
+            )}
           </motion.button>
           
           <div className="flex-1 relative">
@@ -354,7 +396,6 @@ const SidebarTabs = ({ activeTab, setActiveTab }) => (
     {[
       { id: 'all', icon: MessageCircle, label: 'All' },
       { id: 'unread', icon: Archive, label: 'Unread' },
-      { id: 'starred', icon: Star, label: 'Starred' },
     ].map((tab) => (
       <motion.button
         key={tab.id}
@@ -376,9 +417,11 @@ const SidebarTabs = ({ activeTab, setActiveTab }) => (
 );
 
 const Messenger = () => {
+  const location = useLocation();
+  const initialChatUser = location.state?.chatUser || null;
   const [socket, setSocket] = useState(null);
   const [users, setUsers] = useState([]);
-  const [selectedUser, setSelectedUser] = useState(null);
+  const [selectedUser, setSelectedUser] = useState(initialChatUser);
   const [messages, setMessages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
@@ -519,7 +562,24 @@ const Messenger = () => {
       const response = await adminApi.getChatUsers();
       
       if (response.data.success) {
-        setUsers(response.data.users || []);
+        const fetchedUsers = response.data.users || [];
+        if (initialChatUser?._id) {
+          const existing = fetchedUsers.find((u) => u._id === initialChatUser._id);
+          if (existing) {
+            setUsers(fetchedUsers);
+            setSelectedUser(existing);
+          } else {
+            const newChatUser = {
+              ...initialChatUser,
+              unreadCount: 0,
+              lastMessageTime: new Date().toISOString(),
+            };
+            setUsers([newChatUser, ...fetchedUsers]);
+            setSelectedUser(newChatUser);
+          }
+        } else {
+          setUsers(fetchedUsers);
+        }
       } else {
         console.error('Failed to load users:', response.data.message);
         toast.error(response.data.message || 'Failed to load users');
@@ -583,6 +643,55 @@ const Messenger = () => {
     }
   };
 
+  const [uploadingFile, setUploadingFile] = useState(false);
+
+  const sendFile = async (file, caption = '') => {
+    if (!selectedUser) {
+      toast.error('Select a user first');
+      return;
+    }
+    setUploadingFile(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('senderId', adminId || 'admin');
+      formData.append('receiverId', selectedUser._id.toString());
+      formData.append('senderType', 'admin');
+      if (caption) formData.append('message', caption);
+
+      const token = localStorage.getItem('accessToken');
+      const res = await fetch(`${BACKEND_URL}/upload`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.data) {
+        setMessages((prev) => [...prev, json.data]);
+        setUsers((prev) =>
+          prev.map((u) =>
+            u._id === selectedUser._id
+              ? {
+                  ...u,
+                  lastMessage: caption || json.data.fileName || 'File attachment',
+                  lastMessageTime: new Date(),
+                  unreadCount: 0,
+                }
+              : u
+          )
+        );
+        toast.success('File sent!');
+      } else {
+        toast.error(json.error || json.message || 'Failed to upload file');
+      }
+    } catch (err) {
+      console.error('Error uploading file:', err);
+      toast.error('Failed to upload file');
+    } finally {
+      setUploadingFile(false);
+    }
+  };
+
   const retryConnection = () => {
     setRetryCount(prev => prev + 1);
     if (socket) {
@@ -610,9 +719,6 @@ const Messenger = () => {
       user.email?.toLowerCase().includes(search.toLowerCase());
     
     if (activeTab === 'unread') {
-      return matchesSearch && user.unreadCount > 0;
-    }
-    if (activeTab === 'starred') {
       return matchesSearch && user.unreadCount > 0;
     }
     return matchesSearch;
@@ -700,6 +806,8 @@ const Messenger = () => {
           selectedUser={selectedUser}
           messages={messages}
           onSendMessage={sendMessage}
+          onSendFile={sendFile}
+          uploadingFile={uploadingFile}
           loading={loading}
           isConnected={isConnected}
         />

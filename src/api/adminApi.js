@@ -88,7 +88,8 @@ export const adminApi = {
   login: (data) => apiClient.post("/admin/login", data),
   verifyOtp: (email, data) => apiClient.post(`/admin/verify/${email}`, data),
   logout: () => apiClient.post("/admin/logout"),
-  resendEmail: () => apiClient.post("/admin/resend-verification"),
+  resendEmail: (email) =>
+    apiClient.post(`/admin/resend-email/${encodeURIComponent(email)}`),
   refreshAdminToken: () =>
     apiClient.post("/admin/refresh-token", {
       refreshToken: localStorage.getItem("refreshToken"),
@@ -444,6 +445,10 @@ export const adminApi = {
     apiClient.delete(`/api/requisition/${id}`),
   updateRequisition: (id, data) =>
     apiClient.put(`/api/requisition/${id}`, data),
+  updateChallanDeliveryStatus: (challanNumber, deliveryStatus) =>
+    apiClient.patch(`/api/requisition/challan/${challanNumber}/status`, {
+      deliveryStatus,
+    }),
 
   // Update order items & shipping address (Admin)
   updateOrderByAdmin: (data) => apiClient.put("/order/admin/update-order", data),

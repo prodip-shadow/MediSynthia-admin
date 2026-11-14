@@ -87,8 +87,11 @@ function OrderDetailsPage() {
   });
   const [dispatchingDelivery, setDispatchingDelivery] = useState(false);
   const [copiedTracking, setCopiedTracking] = useState(false);
+  const [carriers, setCarriers] = useState([]);
+  const [fetchingTracking, setFetchingTracking] = useState(false);
+  const [fetchingInvoice, setFetchingInvoice] = useState(false);
 
-  const handleOpenDispatchModal = () => {
+  const handleOpenDispatchModal = async () => {
     setDispatchForm({
       carrier: order?.carrier || order?.deliveryPartner?.partnerName || "Steadfast Courier",
       parcelWeight: order?.deliveryPartner?.weight || 0.5,
@@ -96,6 +99,59 @@ function OrderDetailsPage() {
       deliveryType: 24,
     });
     setIsDispatchModalOpen(true);
+    try {
+      const res = await adminApi.getDeliveryCarriers();
+      if (res.data?.success && Array.isArray(res.data.carriers)) {
+        setCarriers(res.data.carriers);
+      }
+    } catch (err) {
+      // keep default carrier options
+    }
+  };
+
+  const handleFetchLiveTracking = async () => {
+    const code = order?.trackingNumber || order?.deliveryPartner?.trackingCode || order?.orderId;
+    if (!code) return;
+    try {
+      setFetchingTracking(true);
+      const res = await adminApi.getParcelTracking(code);
+      if (res.data?.success && res.data.consignment) {
+        const c = res.data.consignment;
+        Swal.fire({
+          title: "Live Parcel Tracking",
+          html: `<div style="text-align:left;font-size:13px;line-height:1.7;">
+            <p><b>Order ID:</b> ${c.orderId}</p>
+            <p><b>Carrier:</b> ${c.carrier}</p>
+            <p><b>Tracking Code:</b> <span style="font-family:monospace;">${c.trackingCode || "N/A"}</span></p>
+            <p><b>Consignment ID:</b> <span style="font-family:monospace;">${c.consignmentId || "N/A"}</span></p>
+            <p><b>Courier Status:</b> <span style="text-transform:uppercase;font-weight:bold;color:#059669;">${c.deliveryStatus}</span></p>
+            <p><b>Order Status:</b> ${c.orderStatus}</p>
+          </div>`,
+          icon: "info",
+          confirmButtonColor: "#10b981",
+        });
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "No live tracking consignment found");
+    } finally {
+      setFetchingTracking(false);
+    }
+  };
+
+  const handleFetchBackendInvoice = async () => {
+    if (!order?.orderId) return;
+    try {
+      setFetchingInvoice(true);
+      const res = await adminApi.getOrderInvoice(order.orderId);
+      if (res.data?.success && res.data.invoice) {
+        toast.success(`Official invoice ${res.data.invoice.invoiceNumber || order.orderId} verified`);
+        setIsInvoiceOpen(true);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to load backend invoice");
+    } finally {
+      setFetchingInvoice(false);
+    }
   };
 
   const handleDispatchToDeliveryApp = async (e) => {
@@ -779,6 +835,15 @@ function OrderDetailsPage() {
                 )}
 
                 <button
+                  onClick={handleFetchLiveTracking}
+                  disabled={fetchingTracking}
+                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-semibold transition disabled:opacity-50"
+                >
+                  <Truck className="w-3.5 h-3.5" />
+                  {fetchingTracking ? "Checking Live Status..." : "Check Live Parcel Tracking"}
+                </button>
+
+                <button
                   onClick={handleOpenDispatchModal}
                   className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl text-xs font-semibold transition"
                 >
@@ -830,6 +895,13 @@ function OrderDetailsPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleFetchBackendInvoice}
+                    disabled={fetchingInvoice}
+                    className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold transition disabled:opacity-50"
+                  >
+                    {fetchingInvoice ? "Syncing..." : "Verify Official Invoice"}
+                  </button>
                   <button
                     onClick={() => window.print()}
                     className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow transition"
@@ -1157,12 +1229,19 @@ function OrderDetailsPage() {
                     Select Delivery Partner / Courier App
                   </label>
                   <div className="grid grid-cols-2 gap-2.5">
-                    {[
-                      { name: "Steadfast Courier", badge: "Nationwide", desc: "API Integrated" },
-                      { name: "Pathao Courier", badge: "Dhaka & Cities", desc: "Aladdin Hermes" },
-                      { name: "RedX Delivery", badge: "Doorstep", desc: "Enterprise Logistics" },
-                      { name: "MediSynthia Express Rider", badge: "Internal", desc: "Same-Day Dispatch" },
-                    ].map((c) => {
+                    {(carriers.length > 0
+                      ? carriers.map((c) => ({
+                          name: c.name || c.id || c,
+                          badge: c.type || c.coverage || "Partner",
+                          desc: c.estimatedDelivery || "API Integrated",
+                        }))
+                      : [
+                          { name: "Steadfast Courier", badge: "Nationwide", desc: "API Integrated" },
+                          { name: "Pathao Courier", badge: "Dhaka & Cities", desc: "Aladdin Hermes" },
+                          { name: "RedX Delivery", badge: "Doorstep", desc: "Enterprise Logistics" },
+                          { name: "MediSynthia Express Rider", badge: "Internal", desc: "Same-Day Dispatch" },
+                        ]
+                    ).map((c) => {
                       const isSelected = dispatchForm.carrier === c.name;
                       return (
                         <div
