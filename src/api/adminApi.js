@@ -9,6 +9,7 @@ export const API_URL = API_BASE_URL;
 // Create an axios instance
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 12000,
   headers: {
     "Content-Type": "application/json",
   },

@@ -1,71 +1,25 @@
 // ProductsPage.jsx
 import React, { useEffect, useState, useCallback } from "react";
-import { motion } from 'framer-motion';
 import { useNavigate } from "react-router-dom";
 import { adminApi, API_URL } from "../api/adminApi";
 import {
-  Loader2, Search, RefreshCcw, Trash2, Edit, Pill,
-  Plus, X, Image as ImageIcon, Package
+  Loader2,
+  Search,
+  RefreshCcw,
+  Trash2,
+  Edit,
+  Plus,
+  X,
+  Image as ImageIcon,
+  Package,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { toast as toastify } from "react-toastify";
 import Swal from "sweetalert2";
-import CreateProductForm from "../components/CreateProductForm";
-
-const statColorMap = {
-  All: "bg-white text-gray-700 hover:bg-gray-50",
-  Available: "bg-white text-emerald-700 hover:bg-emerald-50",
-  Unavailable: "bg-white text-red-700 hover:bg-red-50",
-};
-
-const StatCard = ({ title, value, isActive, onClick }) => (
-  <button
-    onClick={onClick}
-    className={`w-full p-4 rounded-xl shadow-sm flex flex-col items-center transition-all duration-300 transform hover:scale-[1.02]
-      ${isActive ? "ring-2 ring-emerald-500" : ""}
-      ${statColorMap[title] || "bg-white text-gray-700 hover:bg-gray-50"}`}
-  >
-    <p className="text-sm font-medium">{title}</p>
-    <h2 className="text-2xl font-bold mt-1">{value}</h2>
-  </button>
-);
-
-const Modal = ({ isOpen, onClose, title, children, size = "lg" }) => {
-  if (!isOpen) return null;
-
-  const sizeClasses = {
-    sm: "max-w-md",
-    md: "max-w-2xl",
-    lg: "max-w-4xl",
-    xl: "max-w-6xl"
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className={`relative bg-white rounded-2xl shadow-2xl w-full ${sizeClasses[size]} max-h-[90vh] overflow-hidden flex flex-col`}
-      >
-        <div className="flex items-center justify-between p-6 border-b bg-gray-50">
-          <h2 className="text-xl font-semibold text-gray-800">{title}</h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-200 rounded-full transition-colors">
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6 flex-1">{children}</div>
-      </motion.div>
-    </div>
-  );
-};
+import { DrawerShell } from "../components/AdminUI.jsx";
+import CreateProductForm from "../components/CreateProductForm.jsx";
 
 const ProductsPage = () => {
   const [products, setProducts] = useState([]);
@@ -74,14 +28,13 @@ const ProductsPage = () => {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [totalPages, setTotalPages] = useState(1);
-  const [showAddModal, setShowAddModal] = useState(false);
   const [togglingId, setTogglingId] = useState(null);
-  const [editingId, setEditingId] = useState(null);
   const [filterAvailability, setFilterAvailability] = useState("All");
- 
+  const [showAddDrawer, setShowAddDrawer] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+
   const navigate = useNavigate();
 
-  // Wrapped in useCallback to prevent infinite loops in useEffect
   const fetchProduct = useCallback(async () => {
     setLoading(true);
     try {
@@ -95,33 +48,29 @@ const ProductsPage = () => {
       setLoading(false);
     }
   }, [page, limit]);
+
   const getPageNumbers = () => {
-  const pages = [];
-  const maxVisiblePages = 5; // How many buttons to show at once
+    const pages = [];
+    const maxVisiblePages = 5;
 
-  if (totalPages <= maxVisiblePages) {
-    for (let i = 1; i <= totalPages; i++) pages.push(i);
-  } else {
-    // Always show page 1
-    pages.push(1);
+    if (totalPages <= maxVisiblePages) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (page > 3) pages.push("...");
 
-    if (page > 3) pages.push("...");
+      const start = Math.max(2, page - 1);
+      const end = Math.min(totalPages - 1, page + 1);
 
-    // Show pages around the current page
-    const start = Math.max(2, page - 1);
-    const end = Math.min(totalPages - 1, page + 1);
+      for (let i = start; i <= end; i++) {
+        if (!pages.includes(i)) pages.push(i);
+      }
 
-    for (let i = start; i <= end; i++) {
-      if (!pages.includes(i)) pages.push(i);
+      if (page < totalPages - 2) pages.push("...");
+      if (!pages.includes(totalPages)) pages.push(totalPages);
     }
-
-    if (page < totalPages - 2) pages.push("...");
-
-    // Always show last page
-    if (!pages.includes(totalPages)) pages.push(totalPages);
-  }
-  return pages;
-};
+    return pages;
+  };
 
   const searchProduct = async (query) => {
     if (!query.trim()) {
@@ -152,20 +101,20 @@ const ProductsPage = () => {
       } else {
         fetchProduct();
       }
-    }, 300); // Small debounce for typing
+    }, 300);
 
     return () => clearTimeout(delayDebounceFn);
   }, [search, fetchProduct]);
 
   const handleDelete = async (id) => {
     const result = await Swal.fire({
-      title: "Delete Product?",
+      title: "Delete product",
       text: "Are you sure you want to permanently delete this product? This action cannot be undone.",
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: "Yes, Delete",
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Delete",
       cancelButtonText: "Cancel",
     });
 
@@ -175,10 +124,10 @@ const ProductsPage = () => {
       setLoading(true);
       await adminApi.deleteProduct(id);
       Swal.fire({
-        title: "Deleted!",
+        title: "Deleted",
         text: "Product deleted successfully.",
         icon: "success",
-        confirmButtonColor: "#10b981",
+        confirmButtonColor: "#059669",
       });
       toastify.success("Product deleted successfully");
       fetchProduct();
@@ -195,12 +144,14 @@ const ProductsPage = () => {
       setTogglingId(id);
       const res = await adminApi.toggleAvailability(id);
       const updated = res?.data?.product || res?.data;
-      
+
       if (updated) {
         setProducts((prev) =>
-          prev.map((p) => (p._id === id || p.id === id ? { ...p, isAvailable: !current } : p))
+          prev.map((p) =>
+            p._id === id || p.id === id ? { ...p, isAvailable: !current } : p
+          )
         );
-        toast.success(!current ? "Marked Available" : "Marked Unavailable");
+        toast.success(!current ? "Marked available" : "Marked unavailable");
       }
     } catch (err) {
       toast.error("Failed to update availability");
@@ -211,181 +162,316 @@ const ProductsPage = () => {
 
   const handleEdit = (p) => {
     setEditingId(p._id || p.id);
-    setShowAddModal(true);
+    setShowAddDrawer(true);
   };
 
-  const filteredProducts = products.filter(p => {
+  const filteredProducts = products.filter((p) => {
     if (filterAvailability === "Available") return p.isAvailable;
     if (filterAvailability === "Unavailable") return !p.isAvailable;
     return true;
   });
 
-  const stats = [
+  const filterTabs = [
     { label: "All", value: products.length },
-    { label: "Available", value: products.filter(p => p.isAvailable).length },
-    { label: "Unavailable", value: products.filter(p => !p.isAvailable).length },
+    {
+      label: "Available",
+      value: products.filter((p) => p.isAvailable).length,
+    },
+    {
+      label: "Unavailable",
+      value: products.filter((p) => !p.isAvailable).length,
+    },
   ];
 
   return (
-    <section className="mx-auto mt-6 px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-3">
-              <Pill className="h-8 w-8" />
-              <h1 className="text-2xl font-semibold"> Products</h1>
-            </div>
-            <p className="text-white/80 text-sm mt-1">Manage your pharmacy inventory</p>
-          </div>
+    <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Page Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+            Products
+          </h1>
+          <p className="text-[14px] text-[#525252] dark:text-[#a1a1a6] mt-1.5">
+            Manage pharmacy catalog, pricing, and stock availability
+          </p>
+        </div>
 
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-full sm:w-64">
+            <Search
+              className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              strokeWidth={1.5}
+            />
             <input
               type="text"
               value={search}
-              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-              placeholder="Search product..."
-              className="w-full rounded-lg bg-white/90 pl-9 pr-12 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-white"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search"
+              className="w-full h-9 pl-9 pr-8 rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] dark:placeholder-[#85858b] focus:outline-none focus:ring-2 focus:ring-[#059669]"
             />
             {search && (
-              <button 
+              <button
+                type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]"
+                aria-label="Clear search"
               >
-                <X size={14} />
+                <X className="w-3.5 h-3.5" strokeWidth={1.5} />
               </button>
             )}
           </div>
 
-          <div className="flex gap-3">
-            <button
-              onClick={() => { setEditingId(null); setShowAddModal(true); }}
-              className="flex items-center gap-2 bg-white text-emerald-600 px-4 py-2 rounded-lg font-medium shadow-sm"
-            >
-              <Plus size={18} /> Add
-            </button>
-            <button onClick={fetchProduct} className="p-2 bg-white/20 rounded-lg hover:bg-white/30 transition">
-              <RefreshCcw size={18} />
-            </button>
-          </div>
-        </div>
-      </motion.div>
+          <button
+            type="button"
+            onClick={() => {
+              setEditingId(null);
+              setShowAddDrawer(true);
+            }}
+            className="h-9 px-3.5 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium flex items-center gap-1.5 hover:opacity-90 transition-opacity duration-150 ease-unslop"
+          >
+            <Plus className="w-4 h-4" strokeWidth={1.5} />
+            <span>Add product</span>
+          </button>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {stats.map(({ label, value }) => (
-          <StatCard
-            key={label}
-            title={label}
-            value={value}
-            isActive={filterAvailability === label}
-            onClick={() => setFilterAvailability(label)}
-          />
-        ))}
-        <div className="bg-white rounded-xl p-4 shadow-sm flex flex-col items-center justify-center border border-gray-100">
-          <p className="text-sm text-gray-500">Page</p>
-          <p className="text-2xl font-bold text-gray-800">{page} / {totalPages}</p>
+          <button
+            type="button"
+            onClick={fetchProduct}
+            className="w-9 h-9 rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
+            title="Refresh"
+            aria-label="Refresh products"
+          >
+            <RefreshCcw className="w-4 h-4" strokeWidth={1.5} />
+          </button>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
+      {/* Filter Tabs & Page Meta */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div className="inline-flex items-center p-1 rounded-[10px] bg-neutral-900/[0.04] dark:bg-white/[0.04] border border-neutral-900/[0.06] dark:border-white/[0.06] self-start">
+          {filterTabs.map((tab) => {
+            const active = filterAvailability === tab.label;
+            return (
+              <button
+                key={tab.label}
+                type="button"
+                onClick={() => setFilterAvailability(tab.label)}
+                className={`h-8 px-3 rounded-[6px] text-[13px] font-medium flex items-center gap-2 transition-colors duration-150 ease-unslop ${
+                  active
+                    ? "bg-white dark:bg-[#232325] text-[#171717] dark:text-[#ededed] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none"
+                    : "text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="font-mono text-[11px] tabular-nums text-[#737373] dark:text-[#85858b]">
+                  {tab.value}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b]">
+          Page {page} of {totalPages}
+        </div>
+      </div>
+
+      {/* Inventory Table */}
+      <div className="overflow-x-auto rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b]">
         {loading ? (
           <div className="flex justify-center items-center py-20">
-            <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+            <Loader2
+              className="w-6 h-6 animate-spin text-[#059669] dark:text-[#10b981]"
+              strokeWidth={1.5}
+            />
           </div>
         ) : (
-          <table className="min-w-full text-sm text-gray-700">
-            <thead className="bg-gray-50 border-b">
+          <table className="min-w-full text-[13px] text-left">
+            <thead className="bg-[#fafafa] dark:bg-[#141415] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
               <tr>
-                <th className="px-6 py-4 text-left font-semibold">#</th>
-                <th className="px-6 py-4 text-left font-semibold">Image</th>
-                <th className="px-6 py-4 text-left font-semibold">Product</th>
-                <th className="px-6 py-4 text-left font-semibold">Price</th>
-                <th className="px-6 py-4 text-left font-semibold">Audit / Editor</th>
-                <th className="px-6 py-4 text-left font-semibold">Actions</th>
-                <th className="px-6 py-4 text-left font-semibold">Status</th>
-                <th className="px-6 py-4 text-left font-semibold">Details</th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6] w-14">
+                  #
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Product
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6] text-right">
+                  Price
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Audit
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Availability
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6] text-right">
+                  Actions
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-neutral-900/[0.06] dark:divide-white/[0.06]">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan="8" className="text-center py-20 text-gray-400">
-                    <Package className="mx-auto w-12 h-12 mb-2 opacity-20" />
-                    No products found.
+                  <td
+                    colSpan="6"
+                    className="text-center py-16 text-[#737373] dark:text-[#85858b]"
+                  >
+                    <Package
+                      className="mx-auto w-8 h-8 mb-2 opacity-40"
+                      strokeWidth={1.5}
+                    />
+                    <p className="text-[13px]">No products found</p>
                   </td>
                 </tr>
               ) : (
                 filteredProducts.map((p, idx) => (
-                  <tr key={p._id || p.id} className="hover:bg-gray-50/50 transition-colors">
-                    <td className="px-6 py-4 text-gray-400">{(page - 1) * limit + idx + 1}</td>
-                    <td className="px-6 py-4">
-                      <div className="w-12 h-12 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center">
-                        {p.productImgUrl ? (
-                          <img 
-                            src={p.productImgUrl.startsWith('http') ? p.productImgUrl : `${API_URL}${p.productImgUrl}`} 
-                            alt="" 
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <ImageIcon className="text-gray-300 w-5 h-5" />
-                        )}
-                      </div>
+                  <tr
+                    key={p._id || p.id}
+                    className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325] transition-colors duration-150"
+                  >
+                    <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b]">
+                      {(page - 1) * limit + idx + 1}
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold text-gray-900">{p.productName}</div>
-                      <div className="text-xs text-gray-500 uppercase">{p.productGeneric}</div>
-                    </td>
-                    <td className="px-6 py-4">
-                      {p.priceInfo ? (
-                        <div>
-                          <div className="font-bold">৳{p.priceInfo.effectivePrice}</div>
-                          {p.priceInfo.discountPercentage > 0 && (
-                            <div className="text-[10px] text-emerald-600">-{p.priceInfo.discountPercentage}%</div>
+
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-[#f4f4f5] dark:bg-[#232325] rounded-[8px] border border-neutral-900/[0.06] dark:border-white/[0.06] overflow-hidden flex items-center justify-center shrink-0">
+                          {p.productImgUrl ? (
+                            <img
+                              src={
+                                p.productImgUrl.startsWith("http")
+                                  ? p.productImgUrl
+                                  : `${API_URL}${p.productImgUrl}`
+                              }
+                              alt={p.productName || "Product"}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <ImageIcon
+                              className="text-[#737373] dark:text-[#85858b] w-4 h-4"
+                              strokeWidth={1.5}
+                            />
                           )}
                         </div>
-                      ) : `৳${p.productPrice || 0}`}
+                        <div className="min-w-0">
+                          <div className="font-medium text-[#171717] dark:text-[#ededed] truncate max-w-[260px]">
+                            {p.productName}
+                          </div>
+                          <div className="text-[12px] text-[#737373] dark:text-[#85858b] truncate max-w-[260px]">
+                            {p.productGeneric || "—"}
+                          </div>
+                        </div>
+                      </div>
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="text-xs text-gray-700">
-                        <span className="text-gray-400">Created: </span>
-                        <span className="font-semibold text-gray-800">
-                          {p.storeOwner?.shopName ? `${p.storeOwner.shopName} (Retailer)` : (p.createdBy?.username || p.createdBy?.name || "Central Admin")}
+
+                    <td className="px-4 py-3 text-right font-mono tabular-nums">
+                      {p.priceInfo ? (
+                        <div>
+                          <div className="font-medium text-[#171717] dark:text-[#ededed]">
+                            ৳{p.priceInfo.effectivePrice}
+                          </div>
+                          {p.priceInfo.discountPercentage > 0 && (
+                            <div className="text-[11px] text-[#059669] dark:text-[#10b981]">
+                              -{p.priceInfo.discountPercentage}%
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                          ৳{p.productPrice || 0}
+                        </span>
+                      )}
+                    </td>
+
+                    <td className="px-4 py-3">
+                      <div className="text-[12px] text-[#525252] dark:text-[#a1a1a6]">
+                        <span className="text-[#737373] dark:text-[#85858b]">
+                          Created:{" "}
+                        </span>
+                        <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                          {p.storeOwner?.shopName
+                            ? `${p.storeOwner.shopName} (Retailer)`
+                            : p.createdBy?.username ||
+                              p.createdBy?.name ||
+                              "Central admin"}
                         </span>
                       </div>
                       {(p.updatedBy || p.storeOwner) && (
-                        <div className="text-[11px] text-gray-500">
-                          <span className="text-gray-400">Updated: </span>
-                          <span>{p.updatedBy?.username || p.updatedBy?.name || (p.storeOwner ? `${p.storeOwner.shopName} (Retailer)` : "Central Admin")}</span>
+                        <div className="text-[12px] text-[#737373] dark:text-[#85858b] mt-0.5">
+                          <span>Updated: </span>
+                          <span>
+                            {p.updatedBy?.username ||
+                              p.updatedBy?.name ||
+                              (p.storeOwner
+                                ? `${p.storeOwner.shopName} (Retailer)`
+                                : "Central admin")}
+                          </span>
                         </div>
                       )}
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="flex gap-3">
-                        <button onClick={() => handleEdit(p)} className="text-blue-500 hover:text-blue-700">
-                          <Edit size={18} />
+
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          disabled={togglingId === (p._id || p.id)}
+                          onClick={() =>
+                            handleToggleAvailability(
+                              p._id || p.id,
+                              p.isAvailable
+                            )
+                          }
+                          aria-label={`Toggle availability for ${p.productName}`}
+                          className={`relative w-9 h-5 rounded-full transition-colors duration-150 ${
+                            p.isAvailable
+                              ? "bg-[#059669] dark:bg-[#10b981]"
+                              : "bg-neutral-300 dark:bg-neutral-700"
+                          }`}
+                        >
+                          <span
+                            className={`absolute top-0.5 left-0.5 bg-white w-4 h-4 rounded-full transition-transform duration-150 ease-unslop ${
+                              p.isAvailable ? "translate-x-4" : "translate-x-0"
+                            }`}
+                          />
                         </button>
-                        <button onClick={() => handleDelete(p._id || p.id)} className="text-red-400 hover:text-red-600">
-                          <Trash2 size={18} />
-                        </button>
+                        <span className="font-mono text-[12px] text-[#525252] dark:text-[#a1a1a6]">
+                          {p.isAvailable ? "Available" : "Unavailable"}
+                        </span>
                       </div>
                     </td>
-                    <td className="px-6 py-4">
-                      <button
-                        disabled={togglingId === (p._id || p.id)}
-                        onClick={() => handleToggleAvailability(p._id || p.id, p.isAvailable)}
-                        className={`relative w-10 h-5 rounded-full transition-colors ${p.isAvailable ? 'bg-emerald-500' : 'bg-gray-300'}`}
-                      >
-                        <div className={`absolute top-1 left-1 bg-white w-3 h-3 rounded-full transition-transform ${p.isAvailable ? 'translate-x-5' : 'translate-x-0'}`} />
-                      </button>
-                    </td>
-                    <td className="px-6 py-4">
-                      <button onClick={() => navigate(`/product/${p._id || p.id}`)} className="text-emerald-600 font-medium">
-                        View
-                      </button>
+
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            navigate(`/product/${p._id || p.id}`)
+                          }
+                          className="h-8 px-2.5 rounded-[6px] text-[12px] font-medium text-[#059669] dark:text-[#10b981] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150"
+                        >
+                          View
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(p)}
+                          className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150"
+                          title="Edit"
+                          aria-label="Edit product"
+                        >
+                          <Edit className="w-4 h-4" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(p._id || p.id)}
+                          className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#737373] dark:text-[#85858b] hover:text-[#dc2626] dark:hover:text-[#e5484d] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150"
+                          title="Delete"
+                          aria-label="Delete product"
+                        >
+                          <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -395,72 +481,96 @@ const ProductsPage = () => {
         )}
       </div>
 
-      {/* Pagination - Hide when searching */}
-{!search.trim() && (
-  <div className="mt-8 flex flex-col sm:flex-row justify-between items-center gap-4 bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
-    <p className="text-sm text-gray-500">
-      Showing <span className="font-semibold text-gray-800">{(page - 1) * limit + 1}</span> to{" "}
-      <span className="font-semibold text-gray-800">
-        {Math.min(page * limit, products.length + (page - 1) * limit)}
-      </span>{" "}
-      of <span className="font-semibold text-gray-800">{totalPages * limit}</span> products
-    </p>
+      {/* Pagination */}
+      {!search.trim() && (
+        <div className="mt-6 flex flex-col sm:flex-row justify-between items-center gap-4 bg-white dark:bg-[#19191b] px-4 py-3 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08]">
+          <p className="font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b]">
+            Showing{" "}
+            <span className="text-[#171717] dark:text-[#ededed]">
+              {(page - 1) * limit + 1}
+            </span>{" "}
+            to{" "}
+            <span className="text-[#171717] dark:text-[#ededed]">
+              {Math.min(page * limit, products.length + (page - 1) * limit)}
+            </span>{" "}
+            of{" "}
+            <span className="text-[#171717] dark:text-[#ededed]">
+              {totalPages * limit}
+            </span>
+          </p>
 
-    <div className="flex items-center gap-2">
-      <button
-        onClick={() => setPage((p) => Math.max(p - 1, 1))}
-        disabled={page === 1}
-        className="p-2 border rounded-lg hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-      >
-        Previous {/* Or use a ChevronLeft icon */}
-      </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(p - 1, 1))}
+              disabled={page === 1}
+              className="h-8 px-2.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors duration-150"
+            >
+              <ChevronLeft className="w-4 h-4" strokeWidth={1.5} />
+              <span>Prev</span>
+            </button>
 
-      <div className="flex items-center gap-1">
-        {getPageNumbers().map((n, idx) => (
-          <button
-            key={idx}
-            onClick={() => typeof n === "number" && setPage(n)}
-            disabled={n === "..."}
-            className={`min-w-[40px] h-10 rounded-lg text-sm font-medium transition-all
-              ${n === page 
-                ? "bg-emerald-600 text-white shadow-md shadow-emerald-200" 
-                : n === "..." 
-                ? "text-gray-400 cursor-default" 
-                : "text-gray-600 hover:bg-emerald-50 hover:text-emerald-600 border border-transparent"
-              }`}
-          >
-            {n}
-          </button>
-        ))}
-      </div>
+            <div className="flex items-center gap-1">
+              {getPageNumbers().map((n, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => typeof n === "number" && setPage(n)}
+                  disabled={n === "..."}
+                  className={`min-w-[32px] h-8 px-2 rounded-[8px] font-mono text-[12px] tabular-nums transition-colors duration-150 ${
+                    n === page
+                      ? "bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415]"
+                      : n === "..."
+                      ? "text-[#737373] dark:text-[#85858b] cursor-default"
+                      : "text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
 
-      <button
-        onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-        disabled={page === totalPages}
-        className="p-2 border rounded-lg hover:bg-gray-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
-      >
-        Next {/* Or use a ChevronRight icon */}
-      </button>
-    </div>
-  </div>
-)}
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+              disabled={page === totalPages}
+              className="h-8 px-2.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 transition-colors duration-150"
+            >
+              <span>Next</span>
+              <ChevronRight className="w-4 h-4" strokeWidth={1.5} />
+            </button>
+          </div>
+        </div>
+      )}
 
-      <Modal
-        isOpen={showAddModal}
-        onClose={() => { setShowAddModal(false); setEditingId(null); }}
-        title={editingId ? "Update Product" : "Add New Product"}
+      <DrawerShell
+        isOpen={showAddDrawer}
+        onClose={() => {
+          setShowAddDrawer(false);
+          setEditingId(null);
+        }}
+        title={editingId ? "Update product" : "Add product"}
+        subtitle="Configure catalog details, pricing, and availability"
+        width="max-w-2xl"
       >
         <CreateProductForm
-          initialData={editingId ? products.find(p => (p._id || p.id) === editingId) : null}
+          initialData={
+            editingId
+              ? products.find((p) => (p._id || p.id) === editingId)
+              : null
+          }
           isEditing={!!editingId}
           onSuccess={() => {
-            setShowAddModal(false);
+            setShowAddDrawer(false);
             setEditingId(null);
-            fetchProduct(); // Fixed
+            fetchProduct();
           }}
-          onCancel={() => { setShowAddModal(false); setEditingId(null); }}
+          onCancel={() => {
+            setShowAddDrawer(false);
+            setEditingId(null);
+          }}
         />
-      </Modal>
+      </DrawerShell>
     </section>
   );
 };

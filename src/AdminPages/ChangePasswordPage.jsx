@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import { Lock, ArrowLeft, Loader2 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
 import { toast } from "react-toastify";
@@ -35,7 +34,7 @@ export default function ChangePasswordPage() {
       });
 
       if (res.data?.success) {
-        toast.success("Password updated successfully!");
+        toast.success("Password updated successfully");
         navigate("/login");
       } else {
         toast.error(res.data?.message || "Failed to update password");
@@ -48,93 +47,93 @@ export default function ChangePasswordPage() {
     }
   };
 
+  const inputClass =
+    "w-full h-10 px-3 bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.12] dark:border-white/[0.12] rounded-[8px] text-[14px] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981] transition-colors duration-150";
+
+  const labelClass =
+    "block text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5";
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-teal-50 to-cyan-50 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="max-w-md w-full bg-white rounded-3xl shadow-xl border border-gray-100 p-8"
-      >
-        <div className="text-center mb-6">
-          <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-sm">
-            <Lock className="w-8 h-8" />
+    <div className="min-h-screen bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center p-4">
+      <div className="max-w-[420px] w-full bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[16px] p-6 sm:p-8">
+        <div className="mb-6">
+          <div className="w-10 h-10 rounded-[10px] bg-[#f4f4f5] dark:bg-[#232325] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center mb-4">
+            <Lock
+              className="w-4 h-4 text-[#059669] dark:text-[#10b981]"
+              strokeWidth={1.5}
+            />
           </div>
-          <h1 className="text-2xl font-black text-gray-900 tracking-tight">
-            Change Password
+          <h1 className="text-[22px] font-medium tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+            Change password
           </h1>
-          <p className="text-sm text-gray-500 mt-2">
+          <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6] mt-1.5 leading-relaxed">
             Enter your email and create a secure new password for your account.
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-              Admin Email
-            </label>
+            <label className={labelClass}>Admin email</label>
             <input
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="admin@medisynthia.com"
-              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-              New Password
-            </label>
+            <label className={labelClass}>New password</label>
             <input
               type="password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+              placeholder="Minimum 6 characters"
+              className={inputClass}
             />
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-gray-700 mb-1.5">
-              Confirm New Password
-            </label>
+            <label className={labelClass}>Confirm new password</label>
             <input
               type="password"
               required
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none transition"
+              placeholder="Re-enter new password"
+              className={inputClass}
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-sm font-bold shadow-lg shadow-emerald-500/20 transition disabled:opacity-50 flex items-center justify-center gap-2"
+            className="w-full h-10 bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] rounded-[8px] text-[14px] font-medium hover:opacity-90 transition-opacity duration-150 disabled:opacity-50 flex items-center justify-center gap-2"
           >
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" /> Updating...
+                <Loader2 className="w-4 h-4 animate-spin" strokeWidth={1.5} />
+                <span>Updating...</span>
               </>
             ) : (
-              "Update Password"
+              "Update password"
             )}
           </button>
         </form>
 
-        <div className="mt-6 pt-6 border-t border-gray-100 text-center">
+        <div className="mt-6 pt-5 border-t border-neutral-900/[0.08] dark:border-white/[0.08] text-center">
           <Link
             to="/login"
-            className="inline-flex items-center gap-2 text-xs font-semibold text-gray-500 hover:text-emerald-600 transition"
+            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] transition-colors duration-150"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to Login
+            <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
+            <span>Back to login</span>
           </Link>
         </div>
-      </motion.div>
+      </div>
     </div>
   );
 }

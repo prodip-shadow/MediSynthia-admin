@@ -1,4 +1,4 @@
-// src/components/AdminNavbar.jsx
+// src/components/Navbar.jsx
 import React, { useState, useEffect, useRef } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
@@ -17,13 +17,14 @@ import {
   ShieldAlert,
   ChevronDown,
   Layers,
-  Sparkles,
-  ShieldCheck,
+  Image as ImageIcon,
   FileCheck,
   Bell,
   Mail,
   Building2,
   CheckCheck,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "../contexts/ThemeContext.jsx";
@@ -31,10 +32,12 @@ import { useAuth } from "../hooks/useAuth.js";
 import { adminApi } from "../api/adminApi.js";
 import Swal from "sweetalert2";
 
+const EASE = [0.22, 1, 0.36, 1];
+
 export default function AdminNavbar() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { isDayMode } = useTheme();
+  const { isDayMode, toggleTheme } = useTheme();
 
   const [isMobileOpen, setIsMobileOpen] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -52,8 +55,6 @@ export default function AdminNavbar() {
     admin?.username || admin?.name || localStorage.getItem("adminName") || "";
   const adminRole = admin?.role || localStorage.getItem("role") || "admin";
   const isSuperAdmin = adminRole === "super_admin";
-
-  const MotionLink = motion(Link);
 
   // Fetch unread count periodically
   useEffect(() => {
@@ -137,7 +138,7 @@ export default function AdminNavbar() {
     }
   };
 
-  // Close dropdown when clicked outside
+  // Close dropdowns when clicked outside
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (moreRef.current && !moreRef.current.contains(e.target)) {
@@ -153,13 +154,13 @@ export default function AdminNavbar() {
 
   const handleLogout = async () => {
     const result = await Swal.fire({
-      title: "Confirm Logout",
-      text: "Are you sure you want to log out of the admin panel?",
+      title: "Confirm logout",
+      text: "Are you sure you want to log out of the admin console?",
       icon: "question",
       showCancelButton: true,
-      confirmButtonColor: "#10b981",
-      cancelButtonColor: "#ef4444",
-      confirmButtonText: "Yes, Logout",
+      confirmButtonColor: "#059669",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Log out",
       cancelButtonText: "Cancel",
     });
 
@@ -172,292 +173,336 @@ export default function AdminNavbar() {
     }
   };
 
-  // Primary desktop links
   const primaryLinks = [
-    {
-      name: "Dashboard",
-      to: "/dashboard",
-      icon: <LayoutDashboard className="w-4 h-4" />,
-    },
-    {
-      name: "Products",
-      to: "/products-list",
-      icon: <Pill className="w-4 h-4" />,
-    },
-    {
-      name: "Orders",
-      to: "/orders-list",
-      icon: <ShoppingBag className="w-4 h-4" />,
-    },
-    {
-      name: "Retailers",
-      to: "/retailers",
-      icon: <Store className="w-4 h-4" />,
-    },
-    {
-      name: "B2B Requisitions",
-      to: "/requisitions",
-      icon: <FileSpreadsheet className="w-4 h-4" />,
-    },
-    {
-      name: "Coupons",
-      to: "/coupons",
-      icon: <Ticket className="w-4 h-4" />,
-    },
-    {
-      name: "MediSynthia Chat",
-      to: "/messenger",
-      icon: <MessageCircle className="w-4 h-4" />,
-    },
+    { name: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
+    { name: "Products", to: "/products-list", icon: Pill },
+    { name: "Orders", to: "/orders-list", icon: ShoppingBag },
+    { name: "Retailers", to: "/retailers", icon: Store },
+    { name: "Requisitions", to: "/requisitions", icon: FileSpreadsheet },
+    { name: "Coupons", to: "/coupons", icon: Ticket },
+    { name: "Chat", to: "/messenger", icon: MessageCircle },
   ];
 
-  // Secondary items in "More" dropdown
   const secondaryLinks = [
     {
-      name: "Medicine Applications",
+      name: "Medicine applications",
       to: "/medicine-applications",
-      icon: <FileCheck className="w-4 h-4 text-teal-600" />,
+      icon: FileCheck,
       desc: "Review store medicine listing requests",
     },
     {
-      name: "Admins Management",
+      name: "Admin staff",
       to: "/admins-list",
-      icon: <ShieldAlert className="w-4 h-4 text-emerald-600" />,
-      desc: isSuperAdmin ? "2FA Super Admin Controls" : "View Admin Staff",
-      badge: isSuperAdmin ? "Super Admin" : null,
+      icon: ShieldAlert,
+      desc: isSuperAdmin ? "2FA super admin controls" : "View admin accounts",
+      badge: isSuperAdmin ? "Super admin" : null,
     },
     {
-      name: "Registered Users",
+      name: "Registered users",
       to: "/users-list",
-      icon: <Users className="w-4 h-4 text-blue-600" />,
-      desc: "View and manage customer accounts",
+      icon: Users,
+      desc: "Customer accounts and activity",
     },
     {
       name: "Prescriptions",
       to: "/prescription-uploaded",
-      icon: <FileText className="w-4 h-4 text-purple-600" />,
+      icon: FileText,
       desc: "Uploaded customer prescriptions",
     },
     {
-      name: "Banners / Carousel",
+      name: "Banners & carousel",
       to: "/carousel",
-      icon: <Sparkles className="w-4 h-4 text-amber-500" />,
-      desc: "Promotional hero banners",
+      icon: ImageIcon,
+      desc: "Storefront hero banners",
     },
     {
       name: "Categories",
       to: "/catagories",
-      icon: <Layers className="w-4 h-4 text-emerald-600" />,
-      desc: "Manage main product categories",
+      icon: Layers,
+      desc: "Primary product categories",
     },
     {
       name: "Subcategories",
       to: "/sub-category",
-      icon: <Layers className="w-4 h-4 text-indigo-600" />,
-      desc: "Add & manage medicine subcategories",
+      icon: Layers,
+      desc: "Medicine subcategories",
     },
     {
       name: "Suppliers",
       to: "/suppliers",
-      icon: <Building2 className="w-4 h-4 text-orange-600" />,
-      desc: "Pharmaceutical suppliers & partners",
+      icon: Building2,
+      desc: "Pharmaceutical suppliers and partners",
     },
     {
-      name: "Generic Medicines",
+      name: "Generic medicines",
       to: "/generic",
-      icon: <Pill className="w-4 h-4 text-blue-500" />,
-      desc: "Active chemical ingredients & generics",
+      icon: Pill,
+      desc: "Active chemical ingredients",
     },
     {
-      name: "Contact Messages",
+      name: "Contact messages",
       to: "/contact",
-      icon: <Mail className="w-4 h-4 text-rose-500" />,
-      desc: "Customer inquiries & support messages",
+      icon: Mail,
+      desc: "Customer inquiries and support",
     },
   ];
 
+  const isSecondaryActive = secondaryLinks.some(
+    (item) => location.pathname === item.to
+  );
+
   return (
-    <nav
-      className={`fixed top-0 w-full z-50 backdrop-blur-md shadow-sm transition-all duration-300 ${
-        isDayMode
-          ? "bg-white/95 border-b border-gray-100"
-          : "bg-gray-900/95 border-b border-gray-800"
-      }`}
-    >
-      <div className="max-w-7xl mx-auto px-4 py-2.5 flex justify-between items-center">
-        {/* Logo */}
-        <Link
-          to="/dashboard"
-          className="text-lg font-bold flex items-center gap-2"
-        >
-          <span className="bg-gradient-to-r from-emerald-600 via-teal-600 to-cyan-600 bg-clip-text text-transparent font-black tracking-tight text-xl">
-            MediSynthia
-          </span>
+    <header className="fixed top-0 inset-x-0 z-50 h-16 bg-white/95 dark:bg-[#19191b]/95 backdrop-blur-sm border-b border-neutral-900/[0.1] dark:border-white/[0.1]">
+      <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+        {/* Brand mark, wordmark & always-visible role */}
+        <div className="flex items-center gap-3 shrink-0">
+          <Link
+            to="/dashboard"
+            className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] rounded-[8px]"
+          >
+            <span
+              className="w-7 h-7 rounded-[6px] bg-[#059669] dark:bg-[#10b981] flex items-center justify-center shrink-0"
+              aria-hidden="true"
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+              >
+                <path
+                  d="M5.75 1.5H8.25V5.75H12.5V8.25H8.25V12.5H5.75V8.25H1.5V5.75H5.75V1.5Z"
+                  className="fill-white dark:fill-[#141415]"
+                />
+              </svg>
+            </span>
+            <span className="text-[16px] font-semibold tracking-[-0.01em] text-[#171717] dark:text-[#ededed]">
+              MediSynthia
+            </span>
+          </Link>
 
           <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] font-mono text-[11px] font-medium border shrink-0 ${
               isSuperAdmin
-                ? "bg-amber-100 text-amber-900 border-amber-300"
-                : "bg-emerald-100 text-emerald-800 border-emerald-200"
+                ? "bg-emerald-600/10 dark:bg-emerald-500/15 text-[#047857] dark:text-[#34d399] border-emerald-600/25 dark:border-emerald-400/30"
+                : "bg-[#f4f4f5] dark:bg-[#232325] text-[#171717] dark:text-[#ededed] border-neutral-900/[0.1] dark:border-white/[0.12]"
             }`}
           >
-            {isSuperAdmin ? "Super Admin" : "Admin Panel"}
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isSuperAdmin
+                  ? "bg-[#059669] dark:bg-[#34d399]"
+                  : "bg-[#525252] dark:bg-[#a1a1a6]"
+              }`}
+            />
+            {isSuperAdmin ? "Super admin" : "Admin"}
           </span>
-        </Link>
+        </div>
 
-        {/* Desktop Navbar Links */}
-        <div className="hidden lg:flex items-center gap-1">
+        {/* Desktop navigation */}
+        <nav
+          aria-label="Primary"
+          className="hidden xl:flex items-center gap-1"
+        >
           {primaryLinks.map((link) => {
+            const Icon = link.icon;
             const isActive = location.pathname === link.to;
             return (
               <Link
                 key={link.name}
                 to={link.to}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-200 ${
+                className={`h-9 px-3 rounded-[8px] flex items-center gap-2 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
                   isActive
-                    ? "bg-emerald-600 text-white shadow-sm"
-                    : isDayMode
-                      ? "text-gray-700 hover:text-emerald-700 hover:bg-emerald-50"
-                      : "text-gray-300 hover:text-emerald-400 hover:bg-gray-800"
+                    ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                    : "text-[#262626] dark:text-[#d4d4d8] hover:text-[#171717] dark:hover:text-white hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
                 }`}
               >
-                {link.icon}
-                {link.name}
+                <Icon
+                  className={`w-4 h-4 shrink-0 ${
+                    isActive
+                      ? "text-white dark:text-[#0b0d0c]"
+                      : "text-[#525252] dark:text-[#a1a1a6]"
+                  }`}
+                  strokeWidth={1.5}
+                />
+                <span>{link.name}</span>
               </Link>
             );
           })}
 
-          {/* More Dropdown */}
+          {/* More dropdown */}
           <div className="relative" ref={moreRef}>
             <button
-              onClick={() => setIsMoreOpen(!isMoreOpen)}
-              className={`flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-                isMoreOpen
-                  ? "bg-gray-100 text-emerald-700"
-                  : "text-gray-700 hover:bg-gray-100"
+              type="button"
+              onClick={() => {
+                setIsMoreOpen((prev) => !prev);
+                setIsNotifOpen(false);
+              }}
+              aria-expanded={isMoreOpen}
+              className={`h-9 px-3 rounded-[8px] flex items-center gap-1.5 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
+                isSecondaryActive
+                  ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                  : isMoreOpen
+                  ? "bg-[#f4f4f5] dark:bg-[#232325] text-[#171717] dark:text-[#ededed]"
+                  : "text-[#262626] dark:text-[#d4d4d8] hover:text-[#171717] dark:hover:text-white hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
               }`}
             >
               <span>More</span>
               <ChevronDown
-                className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                className={`w-4 h-4 transition-transform duration-150 ease-unslop ${
                   isMoreOpen ? "rotate-180" : ""
                 }`}
+                strokeWidth={1.5}
               />
             </button>
 
             <AnimatePresence>
               {isMoreOpen && (
                 <motion.div
-                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                  transition={{ duration: 0.15 }}
-                  className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-2xl border border-gray-100 py-2 z-50 overflow-hidden"
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  transition={{ duration: 0.16, ease: EASE }}
+                  className="absolute right-0 mt-2 w-80 bg-white dark:bg-[#19191b] rounded-[12px] border border-neutral-900/[0.1] dark:border-white/[0.1] shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:shadow-none py-2 z-50 overflow-hidden"
                 >
-                  <div className="px-3 py-1.5 border-b border-gray-100 text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                    System & Operations
+                  <div className="px-3.5 py-2 border-b border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6]">
+                    System and operations
                   </div>
-                  <div className="py-1">
-                    {secondaryLinks.map((item) => (
-                      <Link
-                        key={item.name}
-                        to={item.to}
-                        onClick={() => setIsMoreOpen(false)}
-                        className={`flex items-start gap-3 px-3 py-2 hover:bg-emerald-50/80 transition ${
-                          location.pathname === item.to
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "text-gray-800"
-                        }`}
-                      >
-                        <div className="p-1.5 bg-gray-100 rounded-lg mt-0.5">
-                          {item.icon}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-semibold">
-                              {item.name}
-                            </span>
-                            {item.badge && (
-                              <span className="px-1.5 py-0.2 rounded text-[9px] font-bold bg-amber-100 text-amber-800">
-                                {item.badge}
-                              </span>
-                            )}
+                  <div className="p-1.5 max-h-[70vh] overflow-y-auto space-y-0.5">
+                    {secondaryLinks.map((item) => {
+                      const Icon = item.icon;
+                      const active = location.pathname === item.to;
+                      return (
+                        <Link
+                          key={item.name}
+                          to={item.to}
+                          onClick={() => setIsMoreOpen(false)}
+                          className={`flex items-start gap-2.5 px-2.5 py-2 rounded-[8px] transition-colors duration-150 ease-unslop ${
+                            active
+                              ? "bg-emerald-600/10 dark:bg-emerald-500/15 text-[#047857] dark:text-[#34d399]"
+                              : "text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+                          }`}
+                        >
+                          <div className="w-7 h-7 rounded-[6px] bg-[#f4f4f5] dark:bg-[#232325] flex items-center justify-center shrink-0 mt-0.5">
+                            <Icon
+                              className={`w-4 h-4 ${
+                                active
+                                  ? "text-[#059669] dark:text-[#10b981]"
+                                  : "text-[#525252] dark:text-[#a1a1a6]"
+                              }`}
+                              strokeWidth={1.5}
+                            />
                           </div>
-                          <p className="text-[11px] text-gray-400 truncate">
-                            {item.desc}
-                          </p>
-                        </div>
-                      </Link>
-                    ))}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[13px] font-medium truncate">
+                                {item.name}
+                              </span>
+                              {item.badge && (
+                                <span className="px-1.5 py-0.5 rounded-[4px] border border-emerald-600/25 dark:border-emerald-400/25 font-mono text-[10px] text-[#047857] dark:text-[#34d399]">
+                                  {item.badge}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[12px] text-[#737373] dark:text-[#85858b] truncate">
+                              {item.desc}
+                            </p>
+                          </div>
+                        </Link>
+                      );
+                    })}
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
-        </div>
+        </nav>
 
-        {/* Right Logout, Notifications & Controls */}
-        <div className="flex items-center gap-2">
+        {/* Right utility controls */}
+        <div className="flex items-center gap-2 shrink-0">
+          {isAuthenticated && adminName && (
+            <span className="hidden 2xl:inline-block font-mono text-[12px] text-[#525252] dark:text-[#a1a1a6] px-2">
+              {adminName}
+            </span>
+          )}
+
+          {/* Theme toggle */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center text-[#262626] dark:text-[#d4d4d8] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
+            title={isDayMode ? "Switch to dark mode" : "Switch to light mode"}
+            aria-label={isDayMode ? "Switch to dark mode" : "Switch to light mode"}
+          >
+            {isDayMode ? (
+              <Moon className="w-4 h-4" strokeWidth={1.5} />
+            ) : (
+              <Sun className="w-4 h-4" strokeWidth={1.5} />
+            )}
+          </button>
+
+          {/* Notifications */}
           {isAuthenticated && (
             <div className="relative" ref={notifRef}>
               <button
+                type="button"
                 onClick={handleToggleNotif}
-                className={`relative p-2 rounded-xl transition ${
+                className={`relative w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
                   isNotifOpen
-                    ? "bg-emerald-100 text-emerald-800"
-                    : isDayMode
-                      ? "text-gray-600 hover:text-emerald-700 hover:bg-emerald-50"
-                      : "text-gray-300 hover:text-emerald-400 hover:bg-gray-800"
+                    ? "bg-[#f4f4f5] dark:bg-[#232325] text-[#171717] dark:text-[#ededed]"
+                    : "bg-[#fafafa] dark:bg-[#141415] text-[#262626] dark:text-[#d4d4d8] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
                 }`}
                 title="Notifications"
                 aria-label="Notifications"
               >
-                <Bell className="w-5 h-5" />
+                <Bell className="w-4 h-4" strokeWidth={1.5} />
                 {unreadCount > 0 && (
-                  <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white shadow-sm ring-2 ring-white animate-pulse">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-medium tabular-nums text-white ring-2 ring-white dark:ring-[#19191b]">
                     {unreadCount > 9 ? "9+" : unreadCount}
                   </span>
                 )}
               </button>
 
-              {/* Notification Popover Dropdown */}
               <AnimatePresence>
                 {isNotifOpen && (
                   <motion.div
-                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10, scale: 0.95 }}
-                    transition={{ duration: 0.15 }}
-                    className="absolute right-0 mt-2 w-80 sm:w-96 rounded-2xl bg-white shadow-2xl border border-gray-100 overflow-hidden z-50 text-gray-800"
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 6 }}
+                    transition={{ duration: 0.16, ease: EASE }}
+                    className="absolute right-0 mt-2 w-80 sm:w-96 rounded-[12px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.1] dark:border-white/[0.1] shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:shadow-none overflow-hidden z-50"
                   >
-                    <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white">
+                    <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
                       <div className="flex items-center gap-2">
-                        <Bell className="w-4 h-4" />
-                        <h3 className="font-bold text-sm">Notifications</h3>
+                        <h3 className="text-[13px] font-medium text-[#171717] dark:text-[#ededed]">
+                          Notifications
+                        </h3>
                         {unreadCount > 0 && (
-                          <span className="bg-white/20 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
-                            {unreadCount} new
+                          <span className="font-mono text-[11px] tabular-nums text-[#737373] dark:text-[#85858b]">
+                            {unreadCount} unread
                           </span>
                         )}
                       </div>
                       {unreadCount > 0 && (
                         <button
+                          type="button"
                           onClick={handleMarkAllRead}
-                          className="text-[11px] font-semibold text-emerald-100 hover:text-white underline flex items-center gap-1"
+                          className="text-[12px] font-medium text-[#059669] dark:text-[#10b981] hover:underline flex items-center gap-1"
                         >
-                          <CheckCheck className="w-3.5 h-3.5" /> Mark all read
+                          <CheckCheck className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          Mark all read
                         </button>
                       )}
                     </div>
 
-                    <div className="max-h-80 overflow-y-auto divide-y divide-gray-50">
+                    <div className="max-h-80 overflow-y-auto divide-y divide-neutral-900/[0.06] dark:divide-white/[0.06]">
                       {notifLoading ? (
-                        <div className="py-8 text-center text-gray-400 text-xs flex flex-col items-center gap-2">
-                          <div className="w-5 h-5 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
-                          Loading notifications...
+                        <div className="py-8 text-center text-[#737373] dark:text-[#85858b] text-[13px]">
+                          Loading notifications
                         </div>
                       ) : notifications.length === 0 ? (
-                        <div className="py-8 text-center text-gray-400 text-xs">
+                        <div className="py-8 text-center text-[#737373] dark:text-[#85858b] text-[13px]">
                           No notifications yet
                         </div>
                       ) : (
@@ -465,23 +510,25 @@ export default function AdminNavbar() {
                           <div
                             key={notif._id}
                             onClick={() => handleNotificationClick(notif)}
-                            className={`p-3.5 cursor-pointer hover:bg-gray-50 transition flex items-start justify-between gap-3 ${
-                              !notif.isRead ? "bg-emerald-50/40" : ""
+                            className={`px-4 py-3 cursor-pointer hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325] transition-colors duration-150 flex items-start justify-between gap-3 ${
+                              !notif.isRead
+                                ? "bg-emerald-500/[0.04] dark:bg-emerald-500/[0.06]"
+                                : ""
                             }`}
                           >
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">
                                 {!notif.isRead && (
-                                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                                  <span className="w-1.5 h-1.5 rounded-full bg-[#059669] dark:bg-[#10b981] shrink-0" />
                                 )}
-                                <h4 className="text-xs font-semibold text-gray-900 truncate">
-                                  {notif.title || "System Notice"}
+                                <h4 className="text-[13px] font-medium text-[#171717] dark:text-[#ededed] truncate">
+                                  {notif.title || "System notice"}
                                 </h4>
                               </div>
-                              <p className="text-xs text-gray-600 mt-1 line-clamp-2">
+                              <p className="text-[12px] text-[#525252] dark:text-[#a1a1a6] mt-1 line-clamp-2">
                                 {notif.message}
                               </p>
-                              <span className="text-[10px] text-gray-400 mt-1 block">
+                              <span className="font-mono text-[11px] tabular-nums text-[#737373] dark:text-[#85858b] mt-1.5 block">
                                 {new Date(notif.createdAt).toLocaleTimeString([], {
                                   hour: "2-digit",
                                   minute: "2-digit",
@@ -491,11 +538,13 @@ export default function AdminNavbar() {
                               </span>
                             </div>
                             <button
+                              type="button"
                               onClick={(e) => handleDeleteNotif(e, notif._id)}
-                              className="text-gray-300 hover:text-red-500 p-1 rounded transition"
+                              className="text-[#737373] hover:text-[#dc2626] dark:text-[#85858b] dark:hover:text-[#e5484d] p-1 rounded-[6px] transition-colors duration-150"
                               title="Delete"
+                              aria-label="Delete notification"
                             >
-                              <X className="w-3.5 h-3.5" />
+                              <X className="w-3.5 h-3.5" strokeWidth={1.5} />
                             </button>
                           </div>
                         ))
@@ -507,35 +556,39 @@ export default function AdminNavbar() {
             </div>
           )}
 
-          {/* Desktop Logout Button */}
+          {/* Desktop Logout */}
           {isAuthenticated && (
             <button
+              type="button"
               onClick={handleLogout}
-              className="hidden lg:flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition border border-red-200"
+              className="hidden xl:flex items-center gap-1.5 h-9 px-3 rounded-[8px] text-[13px] font-medium text-[#262626] dark:text-[#d4d4d8] hover:text-[#dc2626] dark:hover:text-[#e5484d] bg-[#fafafa] dark:bg-[#141415] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] border border-neutral-900/[0.08] dark:border-white/[0.08] transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
             >
-              <LogOut className="w-3.5 h-3.5" /> Logout
+              <LogOut className="w-4 h-4" strokeWidth={1.5} />
+              <span>Log out</span>
             </button>
           )}
 
-          {/* Mobile Hamburger Button */}
+          {/* Mobile / Tablet menu button */}
           <button
-            className="lg:hidden p-2 text-gray-600 hover:text-gray-900"
+            type="button"
+            className="xl:hidden w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center text-[#262626] dark:text-[#d4d4d8] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
             onClick={() => setIsMobileOpen(true)}
             aria-label="Open menu"
           >
-            <Menu className="w-6 h-6" />
+            <Menu className="w-5 h-5" strokeWidth={1.5} />
           </button>
         </div>
       </div>
 
-      {/* Mobile Drawer */}
+      {/* Mobile / Tablet Drawer */}
       <AnimatePresence>
         {isMobileOpen && (
           <>
             <motion.div
               initial={{ opacity: 0 }}
-              animate={{ opacity: 0.5 }}
+              animate={{ opacity: 0.4 }}
               exit={{ opacity: 0 }}
+              transition={{ duration: 0.16, ease: EASE }}
               className="fixed inset-0 bg-black z-40"
               onClick={() => setIsMobileOpen(false)}
             />
@@ -544,80 +597,113 @@ export default function AdminNavbar() {
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
-              transition={{ type: "spring", stiffness: 300, damping: 30 }}
-              className="fixed top-0 right-0 w-80 h-full z-50 bg-white p-5 flex flex-col justify-between shadow-2xl overflow-y-auto"
+              transition={{ duration: 0.18, ease: EASE }}
+              style={{ willChange: "transform" }}
+              className="fixed top-0 right-0 w-80 h-full z-50 bg-[#fafafa] dark:bg-[#141415] border-l border-neutral-900/[0.08] dark:border-white/[0.08] p-4 flex flex-col justify-between overflow-y-auto"
             >
               <div>
-                <div className="flex justify-between items-center pb-4 border-b border-gray-100 mb-4">
+                <div className="flex justify-between items-center pb-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
                   <div>
-                    <h2 className="text-base font-bold text-gray-900">
-                      {isSuperAdmin ? "Super Admin Panel" : "Admin Panel"}
-                    </h2>
+                    <div className="flex items-center gap-2">
+                      <h2 className="text-[14px] font-medium text-[#171717] dark:text-[#ededed]">
+                        {isSuperAdmin ? "Super admin" : "Admin console"}
+                      </h2>
+                    </div>
                     {adminName && (
-                      <p className="text-xs text-gray-400">
-                        Logged in as {adminName}
+                      <p className="font-mono text-[12px] text-[#737373] dark:text-[#85858b] mt-0.5">
+                        {adminName}
                       </p>
                     )}
                   </div>
                   <button
+                    type="button"
                     onClick={() => setIsMobileOpen(false)}
-                    className="p-1.5 hover:bg-gray-100 rounded-full text-gray-500"
+                    className="w-8 h-8 rounded-[8px] flex items-center justify-center text-[#525252] dark:text-[#a1a1a6] hover:bg-neutral-900/[0.05] dark:hover:bg-white/[0.06]"
+                    aria-label="Close menu"
                   >
-                    <X className="w-5 h-5" />
+                    <X className="w-4 h-4" strokeWidth={1.5} />
                   </button>
                 </div>
 
-                <div className="space-y-1">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-2 py-1">
-                    Main Navigation
+                <div className="mt-6">
+                  <div className="text-[12px] text-[#737373] dark:text-[#85858b] px-2.5 mb-2">
+                    Main navigation
                   </div>
-                  {primaryLinks.map((link) => (
-                    <Link
-                      key={link.name}
-                      to={link.to}
-                      onClick={() => setIsMobileOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition ${
-                        location.pathname === link.to
-                          ? "bg-emerald-600 text-white"
-                          : "text-gray-700 hover:bg-gray-100"
-                      }`}
-                    >
-                      {link.icon}
-                      {link.name}
-                    </Link>
-                  ))}
+                  <div className="space-y-0.5">
+                    {primaryLinks.map((link) => {
+                      const Icon = link.icon;
+                      const active = location.pathname === link.to;
+                      return (
+                        <Link
+                          key={link.name}
+                          to={link.to}
+                          onClick={() => setIsMobileOpen(false)}
+                          className={`h-9 px-2.5 rounded-[8px] flex items-center gap-2.5 text-[14px] font-medium transition-colors duration-150 ${
+                            active
+                              ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                              : "text-[#262626] dark:text-[#d4d4d8] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.04]"
+                          }`}
+                        >
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              active
+                                ? "text-white dark:text-[#0b0d0c]"
+                                : "text-[#525252] dark:text-[#a1a1a6]"
+                            }`}
+                            strokeWidth={1.5}
+                          />
+                          <span>{link.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
 
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-2 pt-4 pb-1">
-                    Management & Oversight
+                  <div className="text-[12px] text-[#737373] dark:text-[#85858b] px-2.5 mt-6 mb-2">
+                    Management and oversight
                   </div>
-                  {secondaryLinks.map((link) => (
-                    <Link
-                      key={link.name}
-                      to={link.to}
-                      onClick={() => setIsMobileOpen(false)}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition ${
-                        location.pathname === link.to
-                          ? "bg-emerald-600 text-white"
-                          : "text-gray-700 hover:bg-gray-100"
-                      }`}
-                    >
-                      {link.icon}
-                      {link.name}
-                    </Link>
-                  ))}
+                  <div className="space-y-0.5">
+                    {secondaryLinks.map((link) => {
+                      const Icon = link.icon;
+                      const active = location.pathname === link.to;
+                      return (
+                        <Link
+                          key={link.name}
+                          to={link.to}
+                          onClick={() => setIsMobileOpen(false)}
+                          className={`h-9 px-2.5 rounded-[8px] flex items-center gap-2.5 text-[14px] font-medium transition-colors duration-150 ${
+                            active
+                              ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                              : "text-[#262626] dark:text-[#d4d4d8] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.04]"
+                          }`}
+                        >
+                          <Icon
+                            className={`w-4 h-4 shrink-0 ${
+                              active
+                                ? "text-white dark:text-[#0b0d0c]"
+                                : "text-[#525252] dark:text-[#a1a1a6]"
+                            }`}
+                            strokeWidth={1.5}
+                          />
+                          <span>{link.name}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
 
               {isAuthenticated && (
-                <div className="pt-4 border-t border-gray-100 mt-6">
+                <div className="pt-4 border-t border-neutral-900/[0.08] dark:border-white/[0.08] mt-6">
                   <button
+                    type="button"
                     onClick={() => {
                       setIsMobileOpen(false);
                       handleLogout();
                     }}
-                    className="w-full flex items-center justify-center gap-2 text-red-600 bg-red-50 hover:bg-red-100 py-2.5 rounded-xl font-semibold text-sm transition"
+                    className="w-full h-10 flex items-center justify-center gap-2 text-[#dc2626] dark:text-[#e5484d] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] rounded-[8px] font-medium text-[13px] transition-colors duration-150"
                   >
-                    <LogOut className="w-4 h-4" /> Logout
+                    <LogOut className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Log out</span>
                   </button>
                 </div>
               )}
@@ -625,6 +711,6 @@ export default function AdminNavbar() {
           </>
         )}
       </AnimatePresence>
-    </nav>
+    </header>
   );
 }

@@ -1,119 +1,90 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Search,
-  CheckCircle,
-  Clock,
-  XCircle,
   ChevronDown,
+  ChevronRight,
   RefreshCcw,
-  X,
   Loader2,
   User,
   Mail,
   MessageCircle,
   Eye,
   Trash2,
-} from 'lucide-react';
+} from "lucide-react";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
 import { adminApi } from "../api/adminApi";
+import {
+  PageContainer,
+  PageHeader,
+  StatusDot,
+  ModalShell,
+} from "../components/AdminUI";
 
-const statusConfig = {
-  pending: { className: 'bg-yellow-100 text-yellow-700', icon: Clock },
-  read: { className: 'bg-blue-100 text-blue-700', icon: Eye },
-  replied: { className: 'bg-green-100 text-green-700', icon: CheckCircle },
-  closed: { className: 'bg-gray-100 text-gray-700', icon: XCircle },
+const statusToneMap = {
+  pending: "warning",
+  read: "info",
+  replied: "success",
+  closed: "neutral",
 };
 
-const statusOptions = ['pending', 'read', 'replied', 'closed'];
+const statusOptions = ["pending", "read", "replied", "closed"];
 
-// StatCard Component
-const StatCard = ({ title, value, isActive, onClick, colorClass }) => (
-  <div
-    onClick={onClick}
-    className={`w-full p-4 rounded-xl shadow-sm flex flex-col items-center cursor-pointer transition-all duration-300 transform hover:scale-[1.02]
-      ${isActive ? "ring-2 ring-emerald-500" : ""} ${colorClass}`}
-  >
-    <p className="text-sm font-medium opacity-80">{title}</p>
-    <h2 className="text-2xl font-bold mt-1">{value}</h2>
-  </div>
-);
-
-// Modal Component
-const Modal = ({ isOpen, onClose, title, children, size = "md" }) => {
-  if (!isOpen) return null;
-
-  const sizeClasses = {
-    sm: "max-w-md",
-    md: "max-w-lg",
-    lg: "max-w-2xl",
-    xl: "max-w-4xl"
-  };
-
+const StatCard = ({ title, value, isActive, onClick, infoOnly }) => {
+  const Tag = infoOnly ? "div" : "button";
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className={`relative bg-white rounded-2xl shadow-2xl w-full ${sizeClasses[size]} max-h-[90vh] overflow-hidden flex flex-col`}
-      >
-        <div className="flex items-center justify-between p-6 border-b bg-gray-50">
-          <h2 className="text-xl font-semibold text-gray-800">{title}</h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-gray-200 rounded-full transition-colors"
-          >
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6 flex-1">
-          {children}
-        </div>
-      </motion.div>
-    </div>
+    <Tag
+      type={infoOnly ? undefined : "button"}
+      onClick={infoOnly ? undefined : onClick}
+      className={`w-full text-left bg-white dark:bg-[#19191b] border p-4 rounded-[12px] flex flex-col justify-between transition-colors duration-150 ${
+        isActive
+          ? "border-[#059669] dark:border-[#10b981]"
+          : "border-neutral-900/[0.08] dark:border-white/[0.08]"
+      } ${!infoOnly ? "hover:bg-[#fafafa] dark:hover:bg-[#232325] cursor-pointer" : ""}`}
+    >
+      <p className="text-[12px] text-[#737373] dark:text-[#85858b]">{title}</p>
+      <h2 className="text-[22px] font-mono tabular-nums font-medium text-[#171717] dark:text-[#ededed] mt-1">
+        {value}
+      </h2>
+    </Tag>
   );
 };
 
 function ContactPage() {
   const navigate = useNavigate();
   const [contacts, setContacts] = useState([]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("All");
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [selectedContact, setSelectedContact] = useState(null);
   const [updatingStatusId, setUpdatingStatusId] = useState(null);
 
   const total = contacts.length;
-  const pendingCount = contacts.filter(c => c.status === "pending").length;
-  const readCount = contacts.filter(c => c.status === "read").length;
-  const repliedCount = contacts.filter(c => c.status === "replied").length;
-  const closedCount = contacts.filter(c => c.status === "closed").length;
+  const pendingCount = contacts.filter((c) => c.status === "pending").length;
+  const readCount = contacts.filter((c) => c.status === "read").length;
+  const repliedCount = contacts.filter((c) => c.status === "replied").length;
+  const closedCount = contacts.filter((c) => c.status === "closed").length;
 
   const stats = [
-    { label: "All", value: total, colorClass: "bg-white text-gray-700 hover:bg-gray-50" },
-    { label: "Pending", value: pendingCount, colorClass: "bg-yellow-50 text-yellow-700 hover:bg-yellow-100" },
-    { label: "Read", value: readCount, colorClass: "bg-blue-50 text-blue-700 hover:bg-blue-100" },
-    { label: "Replied", value: repliedCount, colorClass: "bg-green-50 text-green-700 hover:bg-green-100" },
-    { label: "Closed", value: closedCount, colorClass: "bg-gray-50 text-gray-700 hover:bg-gray-100" }
+    { label: "All", value: total },
+    { label: "Pending", value: pendingCount },
+    { label: "Read", value: readCount },
+    { label: "Replied", value: repliedCount },
+    { label: "Closed", value: closedCount },
   ];
 
-  // Fetch contacts from API
-  const fetchContacts = async () => {
+  const fetchContacts = useCallback(async () => {
+    setLoading(true);
+    const safetyTimer = setTimeout(() => setLoading(false), 5000);
     try {
-      setLoading(true);
-      const response = await adminApi.getContacts(page, 50, filterStatus === "All" ? "all" : filterStatus);
+      const response = await adminApi.getContacts(
+        page,
+        50,
+        filterStatus === "All" ? "all" : filterStatus
+      );
 
       if (response.data.success) {
         const payload = response.data.data || response.data;
@@ -124,37 +95,35 @@ function ContactPage() {
       console.error("Error fetching contacts:", error);
       toast.error("Failed to load contacts");
     } finally {
+      clearTimeout(safetyTimer);
       setLoading(false);
     }
-  };
+  }, [page, filterStatus]);
 
   useEffect(() => {
     fetchContacts();
-  }, [page, filterStatus]);
+  }, [fetchContacts]);
 
   const handleRefresh = () => {
     fetchContacts();
-    setSearch('');
-    setFilterStatus('All');
+    setSearch("");
+    setFilterStatus("All");
   };
 
   const handleStatusChange = async (contactId, newStatus) => {
     try {
       setUpdatingStatusId(contactId);
 
-      // Pass status directly as a string (API wraps it in { status })
       const response = await adminApi.updateContactStatus(contactId, newStatus);
 
       if (response.data.success) {
-        // Update local state for faster UI update
-        const updatedContacts = contacts.map(contact =>
+        const updatedContacts = contacts.map((contact) =>
           contact._id === contactId
             ? { ...contact, status: newStatus }
             : contact
         );
         setContacts(updatedContacts);
 
-        // Update selected contact if modal is open
         if (selectedContact && selectedContact._id === contactId) {
           setSelectedContact({ ...selectedContact, status: newStatus });
         }
@@ -165,7 +134,10 @@ function ContactPage() {
       }
     } catch (error) {
       console.error("Error updating status:", error);
-      const errorMessage = error.response?.data?.message || error.message || "Failed to update status";
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to update status";
       toast.error(errorMessage);
     } finally {
       setUpdatingStatusId(null);
@@ -174,13 +146,13 @@ function ContactPage() {
 
   const handleDelete = async (contactId) => {
     const result = await Swal.fire({
-      title: "Delete Message?",
+      title: "Delete message?",
       text: "Are you sure you want to delete this contact message?",
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: "Yes, Delete",
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Yes, delete",
       cancelButtonText: "Cancel",
     });
 
@@ -204,8 +176,7 @@ function ContactPage() {
     }
   };
 
-  // Combined filtering
-  const filteredContacts = contacts.filter(contact => {
+  const filteredContacts = contacts.filter((contact) => {
     const matchesSearch =
       !search.trim() ||
       contact.name?.toLowerCase().includes(search.toLowerCase()) ||
@@ -214,253 +185,316 @@ function ContactPage() {
       contact.message?.toLowerCase().includes(search.toLowerCase());
 
     const matchesStatus =
-      filterStatus === "All" || contact.status?.toLowerCase() === filterStatus?.toLowerCase();
+      filterStatus === "All" ||
+      contact.status?.toLowerCase() === filterStatus?.toLowerCase();
 
     return matchesSearch && matchesStatus;
   });
 
   return (
-    <section className="mx-auto mt-6 px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-3">
-              <MessageCircle className="h-8 w-8" />
-              <h1 className="text-2xl font-semibold">Contact Messages</h1>
-            </div>
-            <p className="text-white/80 text-sm mt-1">Manage customer contact messages</p>
-          </div>
-
-          {/* Search */}
-          <form onSubmit={(e) => e.preventDefault()} className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search messages..."
-              className="w-full rounded-lg bg-white/90 pl-9 pr-20 py-2 text-sm sm:text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-white"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
-              >
-                clear
-              </button>
-            )}
-          </form>
-
+    <PageContainer>
+      <PageHeader
+        title="Contact messages"
+        subtitle="Review and respond to customer inquiries and support requests"
+        syncing={loading}
+        actions={
           <button
+            type="button"
             onClick={handleRefresh}
-            className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
           >
-            <RefreshCcw size={16} /> <span className="text-sm">Refresh</span>
+            <RefreshCcw
+              className="w-4 h-4 text-[#525252] dark:text-[#a1a1a6]"
+              strokeWidth={1.5}
+            />
+            <span>Refresh</span>
           </button>
-        </div>
-      </motion.div>
+        }
+      />
+
+      {/* Search */}
+      <div className="mb-6">
+        <form
+          onSubmit={(e) => e.preventDefault()}
+          className="relative w-full sm:max-w-sm"
+        >
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#737373] dark:text-[#85858b]"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, email, subject, or message..."
+            className="w-full rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] pl-9 pr-14 py-2 text-[13px] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981]"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed]"
+            >
+              Clear
+            </button>
+          )}
+        </form>
+      </div>
 
       {/* Stats + Filters */}
-      <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
-        {stats.map(({ label, value, colorClass }) => (
-          <button
+      <div className="grid grid-cols-2 md:grid-cols-6 gap-3 mb-6">
+        {stats.map(({ label, value }) => (
+          <StatCard
             key={label}
+            title={label}
+            value={value}
+            isActive={filterStatus === label}
             onClick={() => setFilterStatus(label)}
-            className={`rounded-xl transition transform hover:scale-[1.02] ${filterStatus === label ? "ring-2 ring-emerald-500" : ""}`}
-          >
-            <StatCard
-              title={label}
-              value={value}
-              isActive={filterStatus === label}
-              colorClass={colorClass}
-            />
-          </button>
+          />
         ))}
-        <div className="bg-white rounded-xl p-4 shadow-sm flex flex-col items-center justify-center">
-          <p className="text-sm text-gray-500">Page</p>
-          <p className="text-2xl font-bold text-gray-800">{page}</p>
-        </div>
+        <StatCard title="Page" value={page} infoOnly />
       </div>
 
       {/* Desktop Table */}
-      <div className="bg-white rounded-2xl shadow-lg overflow-hidden overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-gray-50 text-gray-600 border-b sticky top-0">
+      <div className="hidden md:block bg-white dark:bg-[#19191b] rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] overflow-hidden overflow-x-auto">
+        <table className="w-full text-[13px] text-[#171717] dark:text-[#ededed]">
+          <thead className="bg-[#f4f4f5] dark:bg-[#232325] text-[#525252] dark:text-[#a1a1a6] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
             <tr>
-              <th className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm">#</th>
-              <th className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm">Name</th>
-              <th className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm hidden lg:table-cell">Email</th>
-              <th className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm hidden md:table-cell">Subject</th>
-              <th className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm">Status</th>
-              <th className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm">Date</th>
-              <th className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm">Actions</th>
+              <th className="px-4 py-3 text-left font-medium">#</th>
+              <th className="px-4 py-3 text-left font-medium">Name</th>
+              <th className="px-4 py-3 text-left font-medium hidden lg:table-cell">
+                Email
+              </th>
+              <th className="px-4 py-3 text-left font-medium">Subject</th>
+              <th className="px-4 py-3 text-left font-medium">Status</th>
+              <th className="px-4 py-3 text-left font-medium">Date</th>
+              <th className="px-4 py-3 text-right font-medium">Actions</th>
             </tr>
           </thead>
 
-          <tbody>
-            {filteredContacts.map((contact, idx) => {
-              const normalizedStatus = contact.status || 'pending';
-              const statusClass = statusConfig[normalizedStatus]?.className || 'bg-gray-100 text-gray-700';
-
-              return (
-                <tr
-                  key={contact._id}
-                  className="border-t hover:bg-emerald-50 active:bg-emerald-100 transition"
+          <tbody className="divide-y divide-neutral-900/[0.06] dark:divide-white/[0.06]">
+            {loading && contacts.length === 0 ? (
+              <tr>
+                <td
+                  colSpan="7"
+                  className="px-4 py-12 text-center text-[#737373] dark:text-[#85858b]"
                 >
-                  <td className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 font-medium text-xs sm:text-sm">
-                    {(page - 1) * 50 + idx + 1}
-                  </td>
-                  <td className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center">
-                        <span className="text-emerald-600 font-medium text-sm">
-                          {contact.name?.charAt(0).toUpperCase()}
+                  <Loader2
+                    className="w-5 h-5 animate-spin mx-auto mb-2 text-[#059669] dark:text-[#10b981]"
+                    strokeWidth={1.5}
+                  />
+                  <span>Loading contact messages...</span>
+                </td>
+              </tr>
+            ) : filteredContacts.length === 0 ? (
+              <tr>
+                <td colSpan="7" className="py-12 text-center">
+                  <MessageCircle
+                    className="w-10 h-10 text-[#737373] dark:text-[#85858b] mx-auto mb-3 opacity-60"
+                    strokeWidth={1.5}
+                  />
+                  <p className="text-[14px] text-[#525252] dark:text-[#a1a1a6]">
+                    No contact messages found
+                  </p>
+                </td>
+              </tr>
+            ) : (
+              filteredContacts.map((contact, idx) => {
+                const normalizedStatus = contact.status || "pending";
+
+                return (
+                  <tr
+                    key={contact._id}
+                    className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325]/60 transition-colors duration-150"
+                  >
+                    <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                      {(page - 1) * 50 + idx + 1}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-7 h-7 rounded-[6px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center shrink-0">
+                          <span className="text-[#059669] dark:text-[#10b981] font-medium text-[12px]">
+                            {contact.name?.charAt(0).toUpperCase()}
+                          </span>
+                        </div>
+                        <span className="font-medium truncate max-w-[140px]">
+                          {contact.name}
                         </span>
                       </div>
-                      <span className="text-xs sm:text-sm font-medium truncate max-w-[100px]">{contact.name}</span>
-                    </div>
-                  </td>
-                  <td className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-xs sm:text-sm hidden lg:table-cell truncate">
-                    <div className="flex items-center gap-1">
-                      <Mail className="w-3 h-3 text-gray-400" />
+                    </td>
+                    <td className="px-4 py-3 hidden lg:table-cell text-[#525252] dark:text-[#a1a1a6] truncate max-w-[200px]">
                       {contact.email}
-                    </div>
-                  </td>
-                  <td className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-xs sm:text-sm hidden md:table-cell truncate max-w-[150px]">
-                    {contact.subject || "No subject"}
-                  </td>
-
-                  {/* Status dropdown */}
-                  <td className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4">
-                    <div className="relative inline-block w-full max-w-[120px]">
-                      {updatingStatusId === contact._id && (
-                        <Loader2 className="absolute right-8 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-emerald-600 z-10 pointer-events-none" />
-                      )}
-                      <select
-                        value={normalizedStatus}
-                        onChange={(e) => handleStatusChange(contact._id, e.target.value)}
-                        disabled={updatingStatusId === contact._id}
-                        className={`appearance-none cursor-pointer px-2 sm:px-3 py-1.5 sm:py-2 pr-8 rounded-full text-xs sm:text-sm font-medium outline-none transition w-full disabled:opacity-60 ${statusClass}`}
-                      >
-                        {statusOptions.map((status) => (
-                          <option key={status} value={status}>
-                            {status.charAt(0).toUpperCase() + status.slice(1)}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none text-gray-600" />
-                    </div>
-                  </td>
-
-                  <td className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-xs sm:text-sm">
-                    {new Date(contact.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                  </td>
-
-                  <td className="px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4" onClick={(e) => e.stopPropagation()}>
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setSelectedContact(contact)}
-                        className="p-1.5 sm:p-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(contact._id)}
-                        className="p-1.5 sm:p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
+                    </td>
+                    <td className="px-4 py-3 text-[#525252] dark:text-[#a1a1a6] truncate max-w-[180px]">
+                      {contact.subject || "No subject"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <div className="relative inline-block">
+                          {updatingStatusId === contact._id && (
+                            <Loader2
+                              className="absolute right-6 top-1/2 -translate-y-1/2 h-3.5 w-3.5 animate-spin text-[#059669] z-10 pointer-events-none"
+                              strokeWidth={1.5}
+                            />
+                          )}
+                          <select
+                            value={normalizedStatus}
+                            onChange={(e) =>
+                              handleStatusChange(contact._id, e.target.value)
+                            }
+                            disabled={updatingStatusId === contact._id}
+                            className="appearance-none cursor-pointer pl-2.5 pr-7 py-1 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[12px] font-medium text-[#171717] dark:text-[#ededed] focus:outline-none focus:border-[#059669] disabled:opacity-60"
+                          >
+                            {statusOptions.map((status) => (
+                              <option key={status} value={status}>
+                                {status.charAt(0).toUpperCase() +
+                                  status.slice(1)}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none text-[#737373]"
+                            strokeWidth={1.5}
+                          />
+                        </div>
+                        <StatusDot
+                          tone={statusToneMap[normalizedStatus] || "neutral"}
+                          label={
+                            normalizedStatus.charAt(0).toUpperCase() +
+                            normalizedStatus.slice(1)
+                          }
+                        />
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-[#737373] dark:text-[#85858b]">
+                      {new Date(contact.createdAt).toLocaleDateString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                      })}
+                    </td>
+                    <td
+                      className="px-4 py-3 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedContact(contact)}
+                          className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
+                          title="View details"
+                        >
+                          <Eye className="w-4 h-4" strokeWidth={1.5} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(contact._id)}
+                          className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#dc2626] dark:text-[#e5484d] hover:bg-[#dc2626]/10 transition-colors duration-150"
+                          title="Delete message"
+                        >
+                          <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
-
-        {filteredContacts.length === 0 && !loading && (
-          <div className="text-center py-12">
-            <MessageCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500 text-lg">No contact messages found</p>
-          </div>
-        )}
       </div>
 
-      {/* Loading State */}
-      {loading && (
-        <div className="flex justify-center items-center py-16">
-          <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
-        </div>
-      )}
-
       {/* Mobile Cards */}
-      {filteredContacts.length > 0 && !loading && (
-        <div className="md:hidden space-y-4 mt-4">
-          {filteredContacts.map((contact) => {
-            const normalizedStatus = contact.status || 'pending';
-            const statusClass = statusConfig[normalizedStatus]?.className || 'bg-gray-100 text-gray-700';
+      <div className="md:hidden space-y-3">
+        {loading && contacts.length === 0 ? (
+          <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-10 text-center text-[#737373]">
+            <Loader2
+              className="w-5 h-5 animate-spin mx-auto mb-2 text-[#059669]"
+              strokeWidth={1.5}
+            />
+            <span className="text-[13px]">Loading messages...</span>
+          </div>
+        ) : filteredContacts.length === 0 ? (
+          <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-10 text-center text-[#737373]">
+            <MessageCircle
+              className="w-8 h-8 mx-auto mb-2 opacity-60"
+              strokeWidth={1.5}
+            />
+            <p className="text-[13px]">No contact messages found</p>
+          </div>
+        ) : (
+          filteredContacts.map((contact) => {
+            const normalizedStatus = contact.status || "pending";
 
             return (
-              <motion.div
+              <div
                 key={contact._id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="bg-white rounded-xl shadow p-4"
+                className="bg-white dark:bg-[#19191b] rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] p-4"
               >
                 <div className="flex justify-between items-start gap-2 mb-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
-                      <span className="text-emerald-600 font-semibold">
+                    <div className="w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center">
+                      <span className="text-[#059669] dark:text-[#10b981] font-medium text-[13px]">
                         {contact.name?.charAt(0).toUpperCase()}
                       </span>
                     </div>
                     <div>
-                      <h3 className="font-semibold">{contact.name}</h3>
-                      <p className="text-sm text-gray-500">{contact.email}</p>
+                      <h3 className="text-[14px] font-medium text-[#171717] dark:text-[#ededed]">
+                        {contact.name}
+                      </h3>
+                      <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                        {contact.email}
+                      </p>
                     </div>
                   </div>
-                  <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${statusClass}`}>
-                    {normalizedStatus.charAt(0).toUpperCase() + normalizedStatus.slice(1)}
-                  </span>
+                  <StatusDot
+                    tone={statusToneMap[normalizedStatus] || "neutral"}
+                    label={
+                      normalizedStatus.charAt(0).toUpperCase() +
+                      normalizedStatus.slice(1)
+                    }
+                  />
                 </div>
 
-                <p className="text-sm text-gray-600 mb-3 line-clamp-2">{contact.message}</p>
+                <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6] mb-3 line-clamp-2">
+                  {contact.message}
+                </p>
 
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-gray-500">
+                <div className="flex items-center justify-between mb-3">
+                  <p className="font-mono tabular-nums text-[12px] text-[#737373] dark:text-[#85858b]">
                     {new Date(contact.createdAt).toLocaleDateString()}
                   </p>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
+                      type="button"
                       onClick={() => setSelectedContact(contact)}
-                      className="p-2 rounded-lg bg-blue-50 text-blue-600 hover:bg-blue-100 transition"
+                      className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#525252] dark:text-[#a1a1a6]"
                     >
-                      <Eye className="w-4 h-4" />
+                      <Eye className="w-4 h-4" strokeWidth={1.5} />
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDelete(contact._id)}
-                      className="p-2 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition"
+                      className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#dc2626] dark:text-[#e5484d]"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-4 h-4" strokeWidth={1.5} />
                     </button>
                   </div>
                 </div>
 
-                {/* Status dropdown for mobile */}
-                <div className="relative mt-3">
+                <div className="relative">
                   {updatingStatusId === contact._id && (
-                    <Loader2 className="absolute right-8 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-emerald-600 z-10 pointer-events-none" />
+                    <Loader2
+                      className="absolute right-8 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-[#059669] z-10 pointer-events-none"
+                      strokeWidth={1.5}
+                    />
                   )}
                   <select
                     value={normalizedStatus}
-                    onChange={(e) => handleStatusChange(contact._id, e.target.value)}
+                    onChange={(e) =>
+                      handleStatusChange(contact._id, e.target.value)
+                    }
                     disabled={updatingStatusId === contact._id}
-                    className={`w-full px-3 py-2 rounded-lg text-sm font-medium outline-none cursor-pointer transition disabled:opacity-60 ${statusClass}`}
+                    className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[13px] font-medium text-[#171717] dark:text-[#ededed] focus:outline-none"
                   >
                     {statusOptions.map((status) => (
                       <option key={status} value={status}>
@@ -469,138 +503,158 @@ function ContactPage() {
                     ))}
                   </select>
                 </div>
-              </motion.div>
+              </div>
             );
-          })}
-        </div>
-      )}
-
-      {/* Contact Detail Modal */}
-      <AnimatePresence>
-        {selectedContact && (
-          <Modal
-            isOpen={!!selectedContact}
-            onClose={() => setSelectedContact(null)}
-            title="Contact Details"
-            size="lg"
-          >
-            <div className="space-y-6">
-            {/* User Info - Clickable to navigate to user details */}
-              <div 
-                onClick={() => {
-                  // Get userId - handle both object and string formats
-                  const userId = selectedContact.userId?._id || selectedContact.userId;
-                  if (userId) {
-                    navigate(`/user/${userId}`);
-                  }
-                }}
-                className="cursor-pointer group"
-              >
-                <div className="flex items-center gap-4 bg-gray-50 group-hover:bg-emerald-50 p-3 rounded-xl transition-all duration-300 border border-transparent group-hover:border-emerald-200 group-hover:shadow-md transform group-hover:-translate-y-0.5">
-                  <div className="w-14 h-14 rounded-full bg-emerald-100 flex items-center justify-center group-hover:bg-emerald-200 transition-colors duration-300">
-                    <User className="w-7 h-7 text-emerald-600 group-hover:scale-110 transition-transform duration-300" />
-                  </div>
-                  <div>
-                    <h3 className="text-lg font-semibold text-gray-800 group-hover:text-emerald-700 transition-colors duration-300">{selectedContact.name}</h3>
-                    <div className="flex items-center gap-1 text-sm text-gray-500 group-hover:text-gray-600 transition-colors duration-300">
-                      <Mail className="w-4 h-4" />
-                      {selectedContact.email}
-                    </div>
-                    <p className="text-xs text-emerald-600 mt-1 group-hover:underline font-medium flex items-center gap-1">
-                      Click to see user details
-                      <svg className="w-3 h-3 group-hover:translate-x-1 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                      </svg>
-                    </p>
-                  </div>
-                </div>
-              </div>
-              {/* Subject & Status */}
-              <div className="grid grid-cols-2 gap-4">
-                <div className="p-4 bg-gray-50 rounded-xl">
-                  <p className="text-sm text-gray-500 mb-1">Subject</p>
-                  <p className="font-medium">{selectedContact.subject || "No subject"}</p>
-                </div>
-                <div className="p-4 bg-gray-50 rounded-xl">
-                  <p className="text-sm text-gray-500 mb-1">Status</p>
-                  <div className="relative inline-block w-full max-w-[120px]">
-                    <select
-                      value={selectedContact.status || 'pending'}
-                      onChange={(e) => handleStatusChange(selectedContact._id, e.target.value)}
-                      disabled={updatingStatusId === selectedContact._id}
-                      className={`appearance-none cursor-pointer px-3 py-1.5 pr-8 rounded-full text-sm font-medium outline-none transition disabled:opacity-60 ${statusConfig[selectedContact.status]?.className || 'bg-gray-100 text-gray-700'}`}
-                    >
-                      {statusOptions.map((status) => (
-                        <option key={status} value={status}>
-                          {status.charAt(0).toUpperCase() + status.slice(1)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Message */}
-              <div className="p-4 bg-gray-50 rounded-xl">
-                <p className="text-sm text-gray-500 mb-2">Message</p>
-                <p className="text-gray-800 whitespace-pre-wrap">{selectedContact.message}</p>
-              </div>
-
-              {/* Date */}
-              <div className="p-4 bg-gray-50 rounded-xl">
-                <p className="text-sm text-gray-500 mb-1">Submitted On</p>
-                <p className="font-medium">{new Date(selectedContact.createdAt).toLocaleString()}</p>
-              </div>
-
-              {/* Actions */}
-              <div className="flex gap-3 pt-4 border-t">
-                <button
-                  onClick={() => {
-                    handleDelete(selectedContact._id);
-                    setSelectedContact(null);
-                  }}
-                  className="flex-1 bg-red-100 text-red-700 py-2.5 rounded-xl hover:bg-red-200 transition font-medium flex items-center justify-center gap-2"
-                >
-                  <Trash2 className="w-5 h-5" />
-                  Delete
-                </button>
-                <button
-                  onClick={() => setSelectedContact(null)}
-                  className="flex-1 bg-gray-200 text-gray-700 py-2.5 rounded-xl hover:bg-gray-300 transition font-medium"
-                >
-                  Close
-                </button>
-              </div>
-            </div>
-          </Modal>
+          })
         )}
-      </AnimatePresence>
+      </div>
 
       {/* Pagination */}
       {totalPages > 1 && (
-        <div className="mt-6 flex justify-between items-center text-sm text-gray-600">
-          <p>Page {page} of {totalPages}</p>
+        <div className="mt-6 flex justify-between items-center text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+          <p className="font-mono tabular-nums">
+            Page {page} of {totalPages}
+          </p>
           <div className="flex gap-2">
             <button
+              type="button"
               onClick={() => setPage((p) => Math.max(p - 1, 1))}
               disabled={page === 1}
-              className="px-4 py-2 border rounded-lg hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="px-3.5 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors duration-150 font-medium"
             >
               Previous
             </button>
             <button
+              type="button"
               onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
               disabled={page === totalPages}
-              className="px-4 py-2 border rounded-lg hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
+              className="px-3.5 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors duration-150 font-medium"
             >
               Next
             </button>
           </div>
         </div>
       )}
-    </section>
+
+      {/* Contact Detail Modal */}
+      <ModalShell
+        isOpen={!!selectedContact}
+        onClose={() => setSelectedContact(null)}
+        title="Contact details"
+        maxWidth="max-w-xl"
+      >
+        {selectedContact && (
+          <div className="space-y-4">
+            <div
+              onClick={() => {
+                const userId =
+                  selectedContact.userId?._id || selectedContact.userId;
+                if (userId) {
+                  navigate(`/user/${userId}`);
+                }
+              }}
+              className="cursor-pointer group flex items-center gap-3 p-3.5 rounded-[10px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] hover:border-[#059669]/40 transition-colors duration-150"
+            >
+              <div className="w-10 h-10 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] flex items-center justify-center shrink-0">
+                <User
+                  className="w-4 h-4 text-[#059669] dark:text-[#10b981]"
+                  strokeWidth={1.5}
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h3 className="text-[14px] font-medium text-[#171717] dark:text-[#ededed]">
+                  {selectedContact.name}
+                </h3>
+                <div className="flex items-center gap-1.5 text-[12px] text-[#737373] dark:text-[#85858b]">
+                  <Mail className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>{selectedContact.email}</span>
+                </div>
+                <p className="text-[12px] text-[#059669] dark:text-[#10b981] mt-1 font-medium inline-flex items-center gap-1">
+                  <span>View user details</span>
+                  <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                  Subject
+                </p>
+                <p className="text-[13px] font-medium text-[#171717] dark:text-[#ededed]">
+                  {selectedContact.subject || "No subject"}
+                </p>
+              </div>
+              <div className="p-3.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                  Status
+                </p>
+                <div className="relative inline-block">
+                  <select
+                    value={selectedContact.status || "pending"}
+                    onChange={(e) =>
+                      handleStatusChange(selectedContact._id, e.target.value)
+                    }
+                    disabled={updatingStatusId === selectedContact._id}
+                    className="appearance-none cursor-pointer pl-3 pr-7 py-1 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[12px] font-medium text-[#171717] dark:text-[#ededed] focus:outline-none disabled:opacity-60"
+                  >
+                    {statusOptions.map((status) => (
+                      <option key={status} value={status}>
+                        {status.charAt(0).toUpperCase() + status.slice(1)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 pointer-events-none text-[#737373]"
+                    strokeWidth={1.5}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+              <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1.5">
+                Message
+              </p>
+              <p className="text-[13px] text-[#171717] dark:text-[#ededed] whitespace-pre-wrap leading-relaxed">
+                {selectedContact.message}
+              </p>
+            </div>
+
+            <div className="p-3.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+              <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                Submitted on
+              </p>
+              <p className="font-mono tabular-nums text-[13px] font-medium text-[#171717] dark:text-[#ededed]">
+                {new Date(selectedContact.createdAt).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-3 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
+              <button
+                type="button"
+                onClick={() => {
+                  handleDelete(selectedContact._id);
+                  setSelectedContact(null);
+                }}
+                className="flex-1 py-2 rounded-[8px] border border-[#dc2626]/30 text-[#dc2626] dark:text-[#e5484d] hover:bg-[#dc2626]/10 transition-colors duration-150 font-medium text-[13px] inline-flex items-center justify-center gap-1.5"
+              >
+                <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                <span>Delete</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedContact(null)}
+                className="flex-1 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-[#171717] dark:text-[#ededed] transition-colors duration-150 font-medium text-[13px]"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        )}
+      </ModalShell>
+    </PageContainer>
   );
 }
 
 export default ContactPage;
-

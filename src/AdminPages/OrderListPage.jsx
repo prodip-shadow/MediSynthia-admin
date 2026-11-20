@@ -1,125 +1,102 @@
-import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import {
   Package,
   Search,
-  CheckCircle,
-  Clock,
-  XCircle,
-  Truck,
   ChevronDown,
   RefreshCcw,
   Plus,
-  Loader2
-} from 'lucide-react';
-import toast from 'react-hot-toast';
-import { adminApi } from '../api/adminApi';
-import CreateOrder from '../components/CreateOrder';
+  Loader2,
+  X,
+} from "lucide-react";
+import toast from "react-hot-toast";
+import { adminApi } from "../api/adminApi";
+import {
+  PageContainer,
+  PageHeader,
+  StatusDot,
+  DrawerShell,
+} from "../components/AdminUI.jsx";
+import CreateOrder from "../components/CreateOrder.jsx";
 
-const statusConfig = {
-  Pending: { className: 'bg-yellow-100 text-yellow-700', icon: Clock },
-  Shipped: { className: 'bg-blue-100 text-blue-700', icon: Truck },
-  Confirmed: { className: 'bg-cyan-100 text-cyan-700', icon: CheckCircle },
-  Processing: { className: 'bg-purple-100 text-purple-700', icon: Loader2 },
-  Delivered: { className: 'bg-green-100 text-green-700', icon: CheckCircle },
-  Cancelled: { className: 'bg-red-100 text-red-700', icon: XCircle },
+const statusToneMap = {
+  Pending: "warning",
+  Confirmed: "info",
+  Processing: "neutral",
+  Shipped: "info",
+  Delivered: "success",
+  Cancelled: "danger",
 };
 
-// StatCard Component
-const StatCard = ({ title, value, isActive }) => (
-  <div
-    className={`w-full p-4 rounded-xl shadow-sm flex flex-col items-center transition-all duration-300 transform
-      ${isActive ? 'ring-2 ring-emerald-500' : ''}
-      ${statColorMap[title] || 'bg-white text-gray-700'}`}
-  >
-    <p className='text-sm font-medium'>{title}</p>
-    <h2 className='text-2xl font-bold mt-1'>{value}</h2>
-  </div>
-);
-
-const statColorMap = {
-  All: 'bg-white text-gray-700 hover:bg-gray-50',
-  Pending: 'bg-white text-yellow-700 hover:bg-yellow-50',
-  Confirmed: 'bg-white text-cyan-700 hover:bg-cyan-50',
-  Processing: 'bg-white text-purple-700 hover:bg-purple-50',
-  Shipped: 'bg-white text-blue-700 hover:bg-blue-50',
-  Delivered: 'bg-white text-green-700 hover:bg-green-50',
-  Cancelled: 'bg-white text-red-700 hover:bg-red-50',
-};
+const DEFAULT_STATUSES = [
+  "Pending",
+  "Confirmed",
+  "Processing",
+  "Shipped",
+  "Delivered",
+  "Cancelled",
+];
 
 function OrderListPage() {
   const [orders, setOrders] = useState([]);
-  const [statusOptions, setStatusOptions] = useState(['Pending', 'Confirmed', 'Processing', 'Shipped', 'Delivered', 'Cancelled']);
-  const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState('All');
-  const [loading, setLoading] = useState(false);
+  const [statusOptions, setStatusOptions] = useState(DEFAULT_STATUSES);
+  const [search, setSearch] = useState("");
+  const [filterStatus, setFilterStatus] = useState("All");
+  const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
-  const [showCreateOrder, setShowCreateOrder] = useState(false);
   const [userMap, setUserMap] = useState({});
+  const [showCreateDrawer, setShowCreateDrawer] = useState(false);
   const navigate = useNavigate();
 
-  const total = orders.length;
-  const pendingCount = orders.filter(o => o.orderStatus === 'Pending').length;
-  const confirmedCount = orders.filter(o => o.orderStatus === 'Confirmed').length;
-  const processingCount = orders.filter(o => o.orderStatus === 'Processing').length;
-  const shippedCount = orders.filter(o => o.orderStatus === 'Shipped').length;
-  const deliveredCount = orders.filter(o => o.orderStatus === 'Delivered').length;
-  const cancelledCount = orders.filter(o => o.orderStatus === 'Cancelled').length;
-
-  const stats = [
-    { label: 'All', value: total },
-    { label: 'Pending', value: pendingCount },
-    { label: 'Confirmed', value: confirmedCount },
-    { label: 'Processing', value: processingCount },
-    { label: 'Shipped', value: shippedCount },
-    { label: 'Delivered', value: deliveredCount },
-    { label: 'Cancelled', value: cancelledCount }
-  ];
-
-  // Fetch order statuses from backend
-  const fetchStatuses = async () => {
+  const fetchOrders = useCallback(async () => {
+    setLoading(true);
+    const safetyTimer = setTimeout(() => setLoading(false), 5000);
     try {
-      const response = await adminApi.getOrderStatuses();
-      if (response.data.success && response.data.statuses) {
-        setStatusOptions(response.data.statuses);
+      const [statusResult, ordersResult] = await Promise.allSettled([
+        adminApi.getOrderStatuses(),
+        adminApi.getOrders(page, 50),
+      ]);
+
+      if (
+        statusResult.status === "fulfilled" &&
+        statusResult.value?.data?.success &&
+        statusResult.value?.data?.statuses
+      ) {
+        setStatusOptions(statusResult.value.data.statuses);
+      }
+
+      if (
+        ordersResult.status === "fulfilled" &&
+        ordersResult.value?.data?.success
+      ) {
+        setOrders(ordersResult.value.data.orders || []);
+        setTotalPages(ordersResult.value.data.totalPages || 1);
+      } else if (ordersResult.status === "rejected") {
+        console.error("Error fetching orders:", ordersResult.reason);
+        toast.error("Failed to load orders");
       }
     } catch (error) {
-      console.error('Error fetching statuses:', error);
-    }
-  };
-
-  // Fetch orders from API
-  const fetchOrders = async () => {
-    try {
-      setLoading(true);
-      const response = await adminApi.getOrders(page, 50);
-      if (response.data.success) {
-        const fetchedOrders = response.data.orders || [];
-        setOrders(fetchedOrders);
-        setTotalPages(response.data.totalPages || 1);
-      }
-    } catch (error) {
-      console.error('Error fetching orders:', error);
-      toast.error('Failed to load orders');
+      console.error("Error fetching orders:", error);
+      toast.error("Failed to load orders");
     } finally {
+      clearTimeout(safetyTimer);
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchStatuses();
-    fetchOrders();
   }, [page]);
 
   useEffect(() => {
+    fetchOrders();
+  }, [fetchOrders]);
+
+  useEffect(() => {
+    let cancelled = false;
     const fetchUsersMap = async () => {
       try {
         const limit = 200;
         let pageNumber = 1;
-        let totalPages = 1;
+        let maxPages = 1;
         const allUsers = [];
 
         do {
@@ -127,15 +104,17 @@ function OrderListPage() {
           const usersList = res?.data?.users || res?.data?.data || [];
           allUsers.push(...usersList);
 
-          totalPages = res?.data?.totalPages || res?.data?.pagination?.totalPages || 1;
+          maxPages =
+            res?.data?.totalPages || res?.data?.pagination?.totalPages || 1;
 
           if (!res?.data?.totalPages && usersList.length < limit) {
             break;
           }
 
           pageNumber += 1;
-        } while (pageNumber <= totalPages && pageNumber <= 20);
+        } while (pageNumber <= maxPages && pageNumber <= 20 && !cancelled);
 
+        if (cancelled) return;
         const map = {};
         allUsers.forEach((user) => {
           if (user?._id) {
@@ -147,45 +126,54 @@ function OrderListPage() {
           setUserMap(map);
         }
       } catch (error) {
-        console.error('Error loading users:', error);
+        console.error("Error loading users:", error);
       }
     };
 
     fetchUsersMap();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleStatusChange = async (orderId, newStatus) => {
     try {
-      const normalizedStatus = newStatus || '';
-      
+      const normalizedStatus = newStatus || "";
+
       if (!normalizedStatus) {
-        toast.error('Invalid status');
+        toast.error("Invalid status");
         return;
       }
 
-      if (normalizedStatus === 'Delivered') {
+      if (normalizedStatus === "Delivered") {
         navigate(`/order/${orderId}`);
         return;
       }
 
       setUpdatingOrderId(orderId);
 
-      const response = await adminApi.updateOrderStatus(orderId, { orderStatus: normalizedStatus });
-      
+      const response = await adminApi.updateOrderStatus(orderId, {
+        orderStatus: normalizedStatus,
+      });
+
       if (response.data.success) {
-        const updatedOrders = orders.map(order => 
-          order.orderId === orderId 
-            ? { ...order, orderStatus: normalizedStatus }
-            : order
+        setOrders((prev) =>
+          prev.map((order) =>
+            order.orderId === orderId
+              ? { ...order, orderStatus: normalizedStatus }
+              : order
+          )
         );
-        setOrders(updatedOrders);
-        toast.success('Order status updated successfully');
+        toast.success("Order status updated successfully");
       } else {
-        toast.error(response.data.message || 'Failed to update status');
+        toast.error(response.data.message || "Failed to update status");
       }
     } catch (error) {
-      console.error('Error updating status:', error);
-      const errorMessage = error.response?.data?.message || error.message || 'Failed to update status';
+      console.error("Error updating status:", error);
+      const errorMessage =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to update status";
       toast.error(errorMessage);
     } finally {
       setUpdatingOrderId(null);
@@ -193,18 +181,14 @@ function OrderListPage() {
   };
 
   const handleRefresh = () => {
+    setSearch("");
+    setFilterStatus("All");
     fetchOrders();
-    setSearch('');
-    setFilterStatus('All');
-  };
-
-  const handleOrderCreated = (newOrder) => {
-    fetchOrders();
-    setShowCreateOrder(false);
   };
 
   const getCustomerName = (order) => {
-    const userIdValue = typeof order?.userId === 'string' ? order.userId : order?.userId?._id;
+    const userIdValue =
+      typeof order?.userId === "string" ? order.userId : order?.userId?._id;
     const userFromMap = userIdValue ? userMap[userIdValue] : null;
     const user = userFromMap || order?.userId || order?.user || {};
     return (
@@ -214,16 +198,43 @@ function OrderListPage() {
       order?.userName ||
       order?.username ||
       order?.name ||
-      'Customer'
+      "Customer"
     );
   };
 
-  // Combined filtering
-  const filteredOrders = orders.filter(order => {
+  const stats = [
+    { label: "All", value: orders.length },
+    {
+      label: "Pending",
+      value: orders.filter((o) => o.orderStatus === "Pending").length,
+    },
+    {
+      label: "Confirmed",
+      value: orders.filter((o) => o.orderStatus === "Confirmed").length,
+    },
+    {
+      label: "Processing",
+      value: orders.filter((o) => o.orderStatus === "Processing").length,
+    },
+    {
+      label: "Shipped",
+      value: orders.filter((o) => o.orderStatus === "Shipped").length,
+    },
+    {
+      label: "Delivered",
+      value: orders.filter((o) => o.orderStatus === "Delivered").length,
+    },
+    {
+      label: "Cancelled",
+      value: orders.filter((o) => o.orderStatus === "Cancelled").length,
+    },
+  ];
+
+  const filteredOrders = orders.filter((order) => {
     const orderData = {
       id: order.orderId,
       customer: getCustomerName(order),
-      email: order.userId?.email || order.email || '',
+      email: order.userId?.email || order.email || "",
       status: order.orderStatus,
     };
 
@@ -233,230 +244,262 @@ function OrderListPage() {
       orderData.email?.toLowerCase().includes(search.toLowerCase());
 
     const matchesStatus =
-      filterStatus === 'All' || orderData.status?.toUpperCase() === filterStatus?.toUpperCase();
+      filterStatus === "All" ||
+      orderData.status?.toUpperCase() === filterStatus?.toUpperCase();
 
     return matchesSearch && matchesStatus;
   });
 
   return (
-    <section className='mx-auto mt-6 px-4'>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className='mb-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 p-6 text-white shadow-lg'
-      >
-        <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4'>
-          <div className='flex flex-col'>
-            <div className='flex items-center gap-3'>
-              <Package className='h-8 w-8' />
-              <h1 className='text-2xl font-semibold'>Orders</h1>
+    <PageContainer>
+      <PageHeader
+        title="Orders"
+        subtitle="Manage and track customer orders, fulfillment, and delivery status"
+        syncing={loading}
+        actions={
+          <>
+            <div className="relative w-full sm:w-64">
+              <Search
+                className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                strokeWidth={1.5}
+              />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search order, customer, email..."
+                className="w-full h-9 pl-9 pr-8 rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] dark:placeholder-[#85858b] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737373] hover:text-[#171717] dark:text-[#85858b] dark:hover:text-[#ededed]"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" strokeWidth={1.5} />
+                </button>
+              )}
             </div>
-            <p className='text-white/80 text-sm mt-1'>Manage and track all customer orders</p>
-          </div>
 
-          {/* Search */}
-          <form onSubmit={(e) => e.preventDefault()} className='relative w-full sm:w-72'>
-            <Search className='absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400' />
-            <input
-              type='text'
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder='Search order...'
-              className='w-full rounded-lg bg-white/90 pl-9 pr-20 py-2 text-sm sm:text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-white'
-            />
-            {search && (
-              <button
-                type='button'
-                onClick={() => setSearch('')}
-                className='absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm'
-              >
-                clear
-              </button>
-            )}
-          </form>
-
-          <div className='flex justify-between items-center gap-3'>
             <button
-              onClick={() => setShowCreateOrder(true)}
-              className='flex items-center gap-2 bg-white hover:bg-gray-100 text-emerald-600 px-4 py-2 rounded-lg transition shadow-sm'
+              type="button"
+              onClick={() => setShowCreateDrawer(true)}
+              className="h-9 px-3.5 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium flex items-center gap-1.5 hover:opacity-90 transition-opacity duration-150"
             >
-              <Plus size={18} /> New Order
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
+              <span>New order</span>
             </button>
+
             <button
+              type="button"
               onClick={handleRefresh}
-              className='flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition'
+              className="w-9 h-9 rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
+              title="Refresh"
+              aria-label="Refresh orders"
             >
-              <RefreshCcw size={16} /> <span className='text-sm'>Refresh</span>
+              <RefreshCcw className="w-4 h-4" strokeWidth={1.5} />
             </button>
-          </div>
-        </div>
-      </motion.div>
+          </>
+        }
+      />
 
-      {/* Stats + Filters */}
-      <div className='grid grid-cols-2 md:grid-cols-8 gap-4 mb-6'>
-        {stats.map(({ label, value }) => (
-          <button
-            key={label}
-            onClick={() => setFilterStatus(label)}
-            className={`rounded-xl transition transform hover:scale-[1.02] ${filterStatus === label ? 'ring-2 ring-emerald-500' : ''}`}
-          >
-            <StatCard
-              title={label}
-              value={value}
-              isActive={filterStatus === label}
-            />
-          </button>
-        ))}
-        <div className='bg-white rounded-xl p-4 shadow-sm flex flex-col items-center'>
-          <p className='text-sm text-gray-500'>Page</p>
-          <p className='text-2xl font-bold text-gray-800'>{page}</p>
+      {/* Filter Tabs & Page Meta */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-[10px] bg-neutral-900/[0.04] dark:bg-white/[0.04] border border-neutral-900/[0.06] dark:border-white/[0.06]">
+          {stats.map(({ label, value }) => {
+            const active = filterStatus === label;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setFilterStatus(label)}
+                className={`h-8 px-3 rounded-[6px] text-[13px] font-medium flex items-center gap-2 transition-colors duration-150 ${
+                  active
+                    ? "bg-white dark:bg-[#232325] text-[#171717] dark:text-[#ededed] shadow-[0_1px_2px_rgba(0,0,0,0.05)] dark:shadow-none"
+                    : "text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed]"
+                }`}
+              >
+                <span>{label}</span>
+                <span className="font-mono text-[11px] tabular-nums text-[#737373] dark:text-[#85858b]">
+                  {value}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b]">
+          Page {page} of {totalPages}
         </div>
       </div>
 
-      {/* Desktop Table */}
-      <div className='bg-white rounded-2xl shadow-lg overflow-hidden overflow-x-auto'>
-        <table className='w-full text-sm'>
-          <thead className='bg-gray-50 text-gray-600 border-b sticky top-0'>
-            <tr>
-              <th className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm'>Order ID</th>
-              <th className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm'>Customer</th>
-              <th className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm hidden lg:table-cell'>Email</th>
-              <th className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm'>Date</th>
-              <th className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm'>Amount</th>
-              <th className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-left font-semibold text-xs sm:text-sm'>Status</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {filteredOrders.map((order) => {
-              const normalizedStatus = order.orderStatus || 'Pending';
-              const StatusIcon = statusConfig[normalizedStatus]?.icon || Clock;
-              const statusClass = statusConfig[normalizedStatus]?.className || 'bg-gray-100 text-gray-700';
-              
-              return (
-                <tr
-                  key={order._id}
-                  onClick={() => navigate(`/order/${order.orderId}`)}
-                  className='border-t hover:bg-emerald-50 active:bg-emerald-100 transition cursor-pointer'
-                >
-                  <td className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 font-medium text-xs sm:text-sm truncate'>{order.orderId}</td>
-                  <td className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-xs sm:text-sm truncate'>{getCustomerName(order)}</td>
-                  <td className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-xs sm:text-sm hidden lg:table-cell truncate'>{order.userId?.email || '-'}</td>
-                  <td className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 text-xs sm:text-sm'>{new Date(order.createdAt).toLocaleDateString('en-US', {month: 'short', day: 'numeric'})}</td>
-                  <td className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4 font-medium text-emerald-600 text-xs sm:text-sm'>৳{order.totalAmount?.toFixed(2) || '0.00'}</td>
-
-                  {/* Status dropdown */}
-                  <td className='px-2 sm:px-3 md:px-4 lg:px-6 py-3 md:py-4' onClick={(e) => e.stopPropagation()}>
-                    <div className='relative inline-block w-full'>
-                      {updatingOrderId === order.orderId && (
-                        <Loader2 className='absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-emerald-600 z-10 pointer-events-none' />
-                      )}
-                      <select
-                        value={normalizedStatus}
-                        onChange={(e) =>
-                          handleStatusChange(order.orderId, e.target.value)
-                        }
-                        disabled={updatingOrderId === order.orderId}
-                        className={`appearance-none cursor-pointer px-2 sm:px-3 py-1.5 sm:py-2 pr-6 rounded-full text-xs sm:text-sm font-medium outline-none transition w-full disabled:opacity-60 ${statusClass}`}
-                      >
-                        {statusOptions.map((status) => (
-                          <option key={status} value={status}>
-                            {status}
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className='absolute right-2 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 pointer-events-none text-gray-600' />
-                    </div>
+      {/* Orders Table */}
+      <div className="overflow-x-auto rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b]">
+        {loading && orders.length === 0 ? (
+          <div className="flex justify-center items-center py-20">
+            <Loader2
+              className="w-6 h-6 animate-spin text-[#059669] dark:text-[#10b981]"
+              strokeWidth={1.5}
+            />
+          </div>
+        ) : (
+          <table className="min-w-full text-[13px] text-left">
+            <thead className="bg-[#fafafa] dark:bg-[#141415] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
+              <tr>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Order ID
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Customer
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6] hidden lg:table-cell">
+                  Email
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Date
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6] text-right">
+                  Amount
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6]">
+                  Status
+                </th>
+                <th className="px-4 py-3 font-medium text-[#525252] dark:text-[#a1a1a6] text-right">
+                  Update
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-neutral-900/[0.06] dark:divide-white/[0.06]">
+              {filteredOrders.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan="7"
+                    className="text-center py-16 text-[#737373] dark:text-[#85858b]"
+                  >
+                    <Package
+                      className="mx-auto w-8 h-8 mb-2 opacity-40"
+                      strokeWidth={1.5}
+                    />
+                    <p className="text-[13px]">No orders found</p>
                   </td>
                 </tr>
-              );
-            })}
-          </tbody>
-        </table>
+              ) : (
+                filteredOrders.map((order) => {
+                  const normalizedStatus = order.orderStatus || "Pending";
+                  const tone = statusToneMap[normalizedStatus] || "neutral";
 
-        {filteredOrders.length === 0 && (
-          <div className='text-center py-12'>
-            <Package className='w-16 h-16 text-gray-300 mx-auto mb-4' />
-            <p className='text-gray-500 text-lg'>No orders found</p>
-          </div>
+                  return (
+                    <tr
+                      key={order._id || order.orderId}
+                      onClick={() => navigate(`/order/${order.orderId}`)}
+                      className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325] transition-colors duration-150 cursor-pointer"
+                    >
+                      <td className="px-4 py-3 font-mono text-[12px] font-medium text-[#171717] dark:text-[#ededed]">
+                        {order.orderId}
+                      </td>
+                      <td className="px-4 py-3 text-[#171717] dark:text-[#ededed] truncate max-w-[200px]">
+                        {getCustomerName(order)}
+                      </td>
+                      <td className="px-4 py-3 text-[#525252] dark:text-[#a1a1a6] hidden lg:table-cell truncate max-w-[220px]">
+                        {order.userId?.email || "—"}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[12px] tabular-nums text-[#525252] dark:text-[#a1a1a6]">
+                        {new Date(order.createdAt).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                        })}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono tabular-nums font-medium text-[#171717] dark:text-[#ededed]">
+                        ৳{order.totalAmount?.toFixed(2) || "0.00"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusDot tone={tone} label={normalizedStatus} />
+                      </td>
+                      <td
+                        className="px-4 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="relative inline-block w-36">
+                          {updatingOrderId === order.orderId && (
+                            <Loader2
+                              className="absolute right-7 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-[#059669] dark:text-[#10b981] z-10 pointer-events-none"
+                              strokeWidth={1.5}
+                            />
+                          )}
+                          <select
+                            value={normalizedStatus}
+                            onChange={(e) =>
+                              handleStatusChange(order.orderId, e.target.value)
+                            }
+                            disabled={updatingOrderId === order.orderId}
+                            className="appearance-none w-full h-8 pl-2.5 pr-7 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] text-[#171717] dark:text-[#ededed] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#059669] disabled:opacity-50"
+                          >
+                            {statusOptions.map((status) => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                          </select>
+                          <ChevronDown
+                            className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none text-[#737373] dark:text-[#85858b]"
+                            strokeWidth={1.5}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         )}
       </div>
 
-      {/* Mobile & Tablet Cards */}
-      <div className='hidden sm:block md:hidden space-y-4'>
-        {filteredOrders.map((order) => {
-          const normalizedStatus = order.orderStatus || 'Pending';
-          const StatusIcon = statusConfig[normalizedStatus]?.icon || Clock;
-          const statusClass = statusConfig[normalizedStatus]?.className || 'bg-gray-100 text-gray-700';
-          return (
-            <motion.div
-              key={order._id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              onClick={() => navigate(`/order/${order.orderId}`)}
-              className='bg-white rounded-lg sm:rounded-xl shadow p-3 sm:p-4 cursor-pointer hover:shadow-lg transition-all'
+      {/* Pagination */}
+      {totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-between rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] px-4 py-3">
+          <span className="font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b]">
+            Page {page} of {totalPages}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="h-8 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150"
             >
-              <div className='flex justify-between items-start gap-2 mb-3'>
-                <div className='flex-1 min-w-0'>
-                  <h3 className='text-sm sm:text-base font-semibold truncate'>{order.orderId}</h3>
-                  <p className='text-xs sm:text-sm text-gray-500'>{getCustomerName(order)}</p>
-                </div>
-                <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs sm:text-sm font-medium whitespace-nowrap flex-shrink-0 ${statusClass}`}>
-                  <StatusIcon className='h-3 w-3' />
-                  {normalizedStatus}
-                </span>
-              </div>
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              className="h-8 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 disabled:cursor-not-allowed transition-colors duration-150"
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
-              <div className='grid grid-cols-2 gap-2 mb-3 text-xs sm:text-sm'>
-                <div>
-                  <p className='text-gray-500'>Date</p>
-                  <p className='font-medium text-gray-700'>{new Date(order.createdAt).toLocaleDateString()}</p>
-                </div>
-                <div className='text-right'>
-                  <p className='text-gray-500'>Total</p>
-                  <p className='font-semibold text-emerald-600'>৳{order.totalAmount?.toFixed(2) || '0.00'}</p>
-                </div>
-              </div>
-
-              <div className='text-xs sm:text-sm text-gray-600 truncate mb-3'>
-                📧 {order.userId?.email || '-'}
-              </div>
-
-              <motion.div onClick={(e) => e.stopPropagation()}>
-                <div className='relative'>
-                  {updatingOrderId === order.orderId && (
-                    <Loader2 className='absolute right-2 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin text-emerald-600 z-10 pointer-events-none' />
-                  )}
-                  <select
-                    value={normalizedStatus}
-                    onChange={(e) =>
-                      handleStatusChange(order.orderId, e.target.value)
-                    }
-                    disabled={updatingOrderId === order.orderId}
-                    className={`w-full px-2 sm:px-3 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium outline-none cursor-pointer transition disabled:opacity-60 ${statusClass}`}
-                  >
-                    {statusOptions.map((status) => (
-                      <option key={status} value={status}>
-                        {status}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </motion.div>
-            </motion.div>
-          );
-        })}
-      </div>
-
-      {/* Create Order Modal */}
-      <CreateOrder
-        isOpen={showCreateOrder}
-        onClose={() => setShowCreateOrder(false)}
-        onOrderCreated={handleOrderCreated}
-      />
-    </section>
+      <DrawerShell
+        isOpen={showCreateDrawer}
+        onClose={() => setShowCreateDrawer(false)}
+        title="Create order"
+        subtitle="Select customer, products, and delivery details"
+        width="max-w-2xl"
+      >
+        <CreateOrder
+          onSuccess={() => {
+            setShowCreateDrawer(false);
+            fetchOrders();
+          }}
+          onCancel={() => setShowCreateDrawer(false)}
+        />
+      </DrawerShell>
+    </PageContainer>
   );
 }
 
 export default OrderListPage;
-

@@ -1,59 +1,33 @@
-// src/components/AdminFooter.jsx
+// src/components/Footer.jsx
 import React from "react";
-import { useTheme } from "../contexts/ThemeContext.jsx";
 
 export default function AdminFooter() {
-  const { isDayMode } = useTheme();
-
   return (
-    <footer
-      className={`mt-auto w-full transition-all duration-500 ${
-        isDayMode
-          ? "bg-white/80 border-t border-emerald-100 text-gray-700"
-          : "bg-gradient-to-r from-gray-900 via-gray-800 to-gray-950 border-t border-gray-700 text-cyan-300"
-      }`}
-    >
-      <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col md:flex-row justify-between items-center gap-4">
-        {/* Left Section: Links */}
-        <div className="flex gap-4 text-sm order-1 md:order-1">
+    <footer className="mt-auto w-full border-t border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#525252] dark:text-[#a1a1a6]">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row justify-between items-center gap-3 text-[12px]">
+        <div className="flex items-center gap-5">
           <a
             href="#"
-            className={`hover:underline transition-colors ${
-              isDayMode ? "hover:text-emerald-600" : "hover:text-cyan-400"
-            }`}
+            className="hover:text-[#171717] dark:hover:text-[#ededed] transition-colors duration-150"
           >
-            Privacy Policy
+            Privacy policy
           </a>
           <a
             href="#"
-            className={`hover:underline transition-colors ${
-              isDayMode ? "hover:text-emerald-600" : "hover:text-cyan-400"
-            }`}
+            className="hover:text-[#171717] dark:hover:text-[#ededed] transition-colors duration-150"
           >
-            Terms of Service
+            Terms of service
           </a>
           <a
             href="#"
-            className={`hover:underline transition-colors ${
-              isDayMode ? "hover:text-emerald-600" : "hover:text-cyan-400"
-            }`}
+            className="hover:text-[#171717] dark:hover:text-[#ededed] transition-colors duration-150"
           >
-            Contact
+            Support
           </a>
         </div>
 
-        {/* Right Section: Optional Admin Info */}
-        <div className="text-sm opacity-70 order-2 md:order-2">
-          {isDayMode ? (
-            <span>Powered by MediSynthia</span>
-          ) : (
-            <span className="text-cyan-400">Powered by MediSynthia</span>
-          )}
-        </div>
-
-        {/* Center Section: Copyright */}
-        <p className="text-sm order-3 md:order-3">
-          © {new Date().getFullYear()} MediSynthia Admin. All rights reserved.
+        <p className="font-mono text-[12px] text-[#737373] dark:text-[#85858b]">
+          © {new Date().getFullYear()} MediSynthia Admin
         </p>
       </div>
     </footer>

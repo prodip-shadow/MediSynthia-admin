@@ -1,15 +1,13 @@
-// src/pages/AdminAuth.jsx
 import React, { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Eye, EyeOff, LogIn, UserPlus, Key, ArrowLeft } from "lucide-react";
-import {  useNavigate } from "react-router-dom";
+import { Eye, EyeOff, LogIn, UserPlus, KeyRound, ArrowLeft } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useTheme } from "../contexts/ThemeContext.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { adminApi } from "../api/adminApi.js";
 import toast from "react-hot-toast";
 
 export default function AdminAuth() {
-  const { isDayMode } = useTheme();
+  useTheme();
   const navigate = useNavigate();
   const { login } = useAuth();
 
@@ -18,7 +16,6 @@ export default function AdminAuth() {
   const [error, setError] = useState("");
   const [lockoutCountdown, setLockoutCountdown] = useState(0);
 
-  // Form states
   const [loginData, setLoginData] = useState({ email: "", password: "" });
   const [registerData, setRegisterData] = useState({
     username: "",
@@ -34,7 +31,7 @@ export default function AdminAuth() {
   useEffect(() => {
     const storedLockout = localStorage.getItem("loginLockoutUntil");
     if (storedLockout) {
-      const lockoutTime = parseInt(storedLockout);
+      const lockoutTime = parseInt(storedLockout, 10);
       const now = Date.now();
       if (now < lockoutTime) {
         setLockoutCountdown(Math.ceil((lockoutTime - now) / 1000));
@@ -45,11 +42,12 @@ export default function AdminAuth() {
   }, []);
 
   // Countdown timer
+  const isLockedOut = lockoutCountdown > 0;
   useEffect(() => {
-    if (lockoutCountdown <= 0) return;
-    
+    if (!isLockedOut) return;
+
     const timer = setInterval(() => {
-      setLockoutCountdown(prev => {
+      setLockoutCountdown((prev) => {
         const newCount = prev - 1;
         if (newCount <= 0) {
           localStorage.removeItem("loginLockoutUntil");
@@ -61,12 +59,11 @@ export default function AdminAuth() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [isLockedOut]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
-    
-    // Check if locked out
+
     if (lockoutCountdown > 0) {
       setError(`Too many login attempts. Please wait ${lockoutCountdown} seconds.`);
       return;
@@ -78,13 +75,13 @@ export default function AdminAuth() {
     try {
       const res = await adminApi.login(loginData);
       toast.success(res.data.message);
-      // If backend returned tokens (already verified) -> log in and go to dashboard
-      const accessToken = res.data.accessToken || res.data.token || res.data.data?.accessToken;
-      const refreshToken = res.data.refreshToken || res.data.data?.refreshToken;
+      const accessToken =
+        res.data.accessToken || res.data.token || res.data.data?.accessToken;
+      const refreshToken =
+        res.data.refreshToken || res.data.data?.refreshToken;
       if (accessToken) {
         localStorage.setItem("accessToken", accessToken);
         if (refreshToken) localStorage.setItem("refreshToken", refreshToken);
-        // update auth context
         login({ accessToken, refreshToken, email: loginData.email });
         setTimeout(() => {
           setLoginData({ email: "", password: "" });
@@ -93,23 +90,18 @@ export default function AdminAuth() {
         return;
       }
 
-      // Otherwise proceed to OTP verification
-      // 🔐 Set flag to indicate OTP was sent
       sessionStorage.setItem("otp_sent_login", "true");
       setTimeout(() => {
         setLoginData({ email: "", password: "" });
         navigate("/verifyotp");
       }, 800);
-
     } catch (err) {
-      // Check if rate limited
       const status = err.response?.status;
       const message = err.response?.data?.message || "Login failed";
-      
+
       if (status === 429) {
-        // Too many requests - apply lockout
         const retryAfter = err.response?.data?.retryAfter || 60;
-        const lockoutUntil = Date.now() + (retryAfter * 1000);
+        const lockoutUntil = Date.now() + retryAfter * 1000;
         localStorage.setItem("loginLockoutUntil", lockoutUntil.toString());
         setLockoutCountdown(retryAfter);
         setError(`Too many login attempts. Please try again in ${retryAfter} seconds.`);
@@ -125,43 +117,39 @@ export default function AdminAuth() {
     e.preventDefault();
     setLoading(true);
     setError("");
-    
+
     if (!registerData.phone || registerData.phone.length !== 11) {
       setError("Phone number must be exactly 11 digits");
       setLoading(false);
       return;
     }
-    
+
     if (registerData.password !== registerData.confirmPassword) {
       setError("Passwords do not match");
       setLoading(false);
       return;
     }
-      try {
-        const res = await adminApi.register(registerData);
 
-        // Check if registration was truly successful
-        if (res.data?.success) {
-          toast.success("Registration successful! Please verify your email.");
-          
-          // Only store values if success
-          if (res.data.superAdminEmail) {
-            localStorage.setItem("superAdminEmail", res.data.superAdminEmail);
-          }
-          localStorage.setItem("email", registerData.email);
+    try {
+      const res = await adminApi.register(registerData);
 
-          navigate("/registeradmininfo");
-        } else {
-          // API responded but registration failed
-          setError(res.data?.message || "Registration failed");
+      if (res.data?.success) {
+        toast.success("Registration successful. Please verify your email.");
+
+        if (res.data.superAdminEmail) {
+          localStorage.setItem("superAdminEmail", res.data.superAdminEmail);
         }
-      } catch (err) {
-        // Network or server error
-        setError(err.response?.data?.message || "Registration failed");
-      } finally {
-        setLoading(false);
-      }
+        localStorage.setItem("email", registerData.email);
 
+        navigate("/registeradmininfo");
+      } else {
+        setError(res.data?.message || "Registration failed");
+      }
+    } catch (err) {
+      setError(err.response?.data?.message || "Registration failed");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleForgot = async (e) => {
@@ -171,8 +159,7 @@ export default function AdminAuth() {
     try {
       await adminApi.forgetPassword({ email: forgotEmail });
       toast.success("Password reset email sent");
-      localStorage.setItem("reset-email",forgotEmail);
-      // 🔐 Set flag to indicate OTP was sent for password reset
+      localStorage.setItem("reset-email", forgotEmail);
       sessionStorage.setItem("otp_sent_reset", "true");
       setTimeout(() => {
         setLoginData({ email: "", password: "" });
@@ -185,230 +172,278 @@ export default function AdminAuth() {
     }
   };
 
-  return (
-    <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Left Gradient & Shapes */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        className="hidden md:flex w-1/2 bg-gradient-to-tr from-emerald-500 to-teal-400 relative items-center justify-center overflow-hidden"
-      >
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ repeat: Infinity, duration: 50, ease: "linear" }}
-          className="absolute w-96 h-96 bg-white/10 rounded-full top-[-100px] left-[-100px]"
-        />
-        <motion.div
-          animate={{ rotate: -360 }}
-          transition={{ repeat: Infinity, duration: 80, ease: "linear" }}
-          className="absolute w-72 h-72 bg-white/5 rounded-full bottom-[-50px] right-[-50px]"
-        />
-        <img
-          src="/assets/login.png"
-          alt="Admin Illustration"
-          className="w-3/4 h-auto object-contain z-10"
-        />
-      </motion.div>
+  const inputClass =
+    "w-full h-10 px-3 rounded-[8px] border border-neutral-900/[0.12] dark:border-white/[0.12] bg-[#fafafa] dark:bg-[#141415] text-[14px] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981] transition-colors duration-150";
 
-      {/* Right Card */}
-      <div className="w-full md:w-1/2 flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-6">
-        <motion.div
-          initial={{ opacity: 0, y: 50 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="w-full max-w-md bg-white dark:bg-gray-800 p-8 rounded-3xl shadow-2xl relative z-10"
-        >
-          {/* Tabs */}
-          <div className="flex justify-center gap-4 mb-6">
-            {["login", "register", "forgot"].map((tab) => (
+  const labelClass =
+    "block text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5";
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#fafafa] dark:bg-[#141415] px-4 py-8">
+      <div className="w-full max-w-[420px]">
+        <div className="mb-6 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#059669] dark:bg-[#10b981]" />
+            <span className="text-[15px] font-medium tracking-[-0.01em] text-[#171717] dark:text-[#ededed]">
+              MediSynthia
+            </span>
+          </div>
+          <span className="font-mono text-[11px] text-[#737373] dark:text-[#85858b]">
+            Admin portal
+          </span>
+        </div>
+
+        <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[16px] p-6 sm:p-8">
+          <div className="mb-6">
+            <h1 className="text-[22px] font-medium tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+              {activeTab === "login" && "Sign in to admin"}
+              {activeTab === "register" && "Create admin account"}
+              {activeTab === "forgot" && "Reset password"}
+            </h1>
+            <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6] mt-1">
+              {activeTab === "login" &&
+                "Enter your credentials to access the pharmacy console."}
+              {activeTab === "register" &&
+                "Submit your details for Super Admin approval."}
+              {activeTab === "forgot" &&
+                "We will send a 6-digit verification code to your email."}
+            </p>
+          </div>
+
+          {/* Segmented Tabs */}
+          <div className="grid grid-cols-3 gap-1 p-1 mb-6 rounded-[8px] bg-[#f4f4f5] dark:bg-[#232325] border border-neutral-900/[0.06] dark:border-white/[0.06]">
+            {[
+              { id: "login", label: "Login" },
+              { id: "register", label: "Register" },
+              { id: "forgot", label: "Reset" },
+            ].map((tab) => (
               <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`text-sm font-medium px-3 py-1 rounded-full transition ${activeTab === tab
-                    ? "bg-emerald-500 text-white"
-                    : "text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
-                  }`}
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setError("");
+                }}
+                className={`h-8 text-[13px] font-medium rounded-[6px] transition-colors duration-150 ${
+                  activeTab === tab.id
+                    ? "bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] border border-neutral-900/[0.08] dark:border-white/[0.08]"
+                    : "text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed]"
+                }`}
               >
-                {tab === "login" && "Login"}
-                {tab === "register" && "Register"}
-                {tab === "forgot" && "Forgot Password"}
+                {tab.label}
               </button>
             ))}
           </div>
 
-          {/* Error message */}
           {error && (
-            <div className="mb-4 text-red-500 text-center text-sm">{error}</div>
+            <div className="mb-4 rounded-[8px] border border-[#dc2626]/20 dark:border-[#e5484d]/25 bg-[#dc2626]/[0.06] dark:bg-[#e5484d]/10 px-3 py-2.5 text-[13px] text-[#dc2626] dark:text-[#e5484d]">
+              {error}
+            </div>
           )}
 
-          {/* Forms */}
-          <AnimatePresence mode="wait">
-            {activeTab === "login" && (
-              <motion.form
-                key="login"
-                onSubmit={handleLogin}
-                initial={{ opacity: 0, x: 50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -50 }}
-                className="flex flex-col gap-4"
-              >
+          {activeTab === "login" && (
+            <form onSubmit={handleLogin} className="space-y-4">
+              <div>
+                <label className={labelClass}>Email address</label>
                 <input
                   type="email"
-                  placeholder="Email"
+                  placeholder="admin@medisynthia.com"
                   value={loginData.email}
                   onChange={(e) =>
                     setLoginData({ ...loginData, email: e.target.value })
                   }
                   required
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                  className={inputClass}
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Password</label>
                 <div className="relative">
                   <input
                     type={showPassword ? "text" : "password"}
-                    placeholder="Password"
+                    placeholder="Enter your password"
                     value={loginData.password}
                     onChange={(e) =>
                       setLoginData({ ...loginData, password: e.target.value })
                     }
                     required
-                    className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                    className={`${inputClass} pr-10`}
                   />
                   <button
                     type="button"
-                    className="absolute right-3 top-1/2 transform -translate-y-1/2 text-gray-500 dark:text-gray-400"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed] transition-colors duration-150"
                     onClick={() => setShowPassword(!showPassword)}
                   >
-                    {showPassword ? <Eye /> : <EyeOff />}
+                    {showPassword ? (
+                      <Eye className="w-4 h-4" strokeWidth={1.5} />
+                    ) : (
+                      <EyeOff className="w-4 h-4" strokeWidth={1.5} />
+                    )}
                   </button>
                 </div>
+              </div>
 
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="submit"
-                  disabled={loading || lockoutCountdown > 0}
-                  className="flex items-center justify-center gap-2 px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-medium rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {lockoutCountdown > 0 
-                    ? `Try again in ${lockoutCountdown}s` 
-                    : loading 
-                      ? "Logging in..." 
-                      : <><LogIn className="w-5 h-5" /> Login</>
-                  }
-                </motion.button>
-              </motion.form>
-            )}
-
-            {activeTab === "register" && (
-              <motion.form
-                key="register"
-                onSubmit={handleRegister}
-                initial={{ opacity: 0, x: 50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -50 }}
-                className="flex flex-col gap-4"
+              <button
+                type="submit"
+                disabled={loading || lockoutCountdown > 0}
+                className="w-full h-10 flex items-center justify-center gap-2 px-4 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[14px] font-medium hover:opacity-90 transition-opacity duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {lockoutCountdown > 0 ? (
+                  <span className="font-mono tabular-nums">
+                    Try again in {lockoutCountdown}s
+                  </span>
+                ) : loading ? (
+                  "Signing in..."
+                ) : (
+                  <>
+                    <LogIn className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Sign in</span>
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          {activeTab === "register" && (
+            <form onSubmit={handleRegister} className="space-y-3.5">
+              <div>
+                <label className={labelClass}>Full name</label>
                 <input
                   type="text"
-                  placeholder="Full Name"
-                  value={registerData.name}
+                  placeholder="Full name"
+                  value={registerData.username}
                   onChange={(e) =>
                     setRegisterData({ ...registerData, username: e.target.value })
                   }
                   required
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                  className={inputClass}
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Email address</label>
                 <input
                   type="email"
-                  placeholder="Email"
+                  placeholder="admin@medisynthia.com"
                   value={registerData.email}
                   onChange={(e) =>
                     setRegisterData({ ...registerData, email: e.target.value })
                   }
                   required
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                  className={inputClass}
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Phone number</label>
                 <input
                   type="tel"
-                  placeholder="Phone Number (e.g., 01712345678)"
+                  placeholder="01712345678"
                   value={registerData.phone}
                   onChange={(e) => {
                     const value = e.target.value.replace(/\D/g, "").slice(0, 11);
-                    setRegisterData({ ...registerData, phone: value })
+                    setRegisterData({ ...registerData, phone: value });
                   }}
-                  maxLength="11"
+                  maxLength={11}
                   required
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                  className={`${inputClass} font-mono tabular-nums`}
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Password</label>
                 <input
                   type="password"
-                  placeholder="Password"
+                  placeholder="Create a password"
                   value={registerData.password}
                   onChange={(e) =>
                     setRegisterData({ ...registerData, password: e.target.value })
                   }
                   required
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                  className={inputClass}
                 />
+              </div>
+
+              <div>
+                <label className={labelClass}>Confirm password</label>
                 <input
                   type="password"
-                  placeholder="Confirm Password"
+                  placeholder="Confirm password"
                   value={registerData.confirmPassword}
                   onChange={(e) =>
-                    setRegisterData({ ...registerData, confirmPassword: e.target.value })
+                    setRegisterData({
+                      ...registerData,
+                      confirmPassword: e.target.value,
+                    })
                   }
                   required
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                  className={inputClass}
                 />
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="submit"
-                  disabled={loading}
-                  className="flex items-center justify-center gap-2 px-4 py-2 bg-teal-500 hover:bg-teal-600 text-white font-medium rounded-lg transition disabled:opacity-50"
-                >
-                  {loading ? "Registering..." : <><UserPlus className="w-5 h-5" /> Register</>}
-                </motion.button>
-              </motion.form>
-            )}
+              </div>
 
-            {activeTab === "forgot" && (
-              <motion.form
-                key="forgot"
-                onSubmit={handleForgot}
-                initial={{ opacity: 0, x: 50 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: -50 }}
-                className="flex flex-col gap-4"
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-10 flex items-center justify-center gap-2 px-4 rounded-[8px] bg-[#059669] hover:bg-[#047857] text-white text-[14px] font-medium transition-colors duration-150 disabled:opacity-50"
               >
+                {loading ? (
+                  "Registering..."
+                ) : (
+                  <>
+                    <UserPlus className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Register</span>
+                  </>
+                )}
+              </button>
+            </form>
+          )}
+
+          {activeTab === "forgot" && (
+            <form onSubmit={handleForgot} className="space-y-4">
+              <div>
+                <label className={labelClass}>Admin email</label>
                 <input
                   type="email"
-                  placeholder="Your Email"
+                  placeholder="admin@medisynthia.com"
                   value={forgotEmail}
                   onChange={(e) => setForgotEmail(e.target.value)}
                   required
-                  className="w-full px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-emerald-400 focus:outline-none transition"
+                  className={inputClass}
                 />
-                <motion.button
-                  whileTap={{ scale: 0.97 }}
-                  type="submit"
-                  disabled={loading}
-                  className="flex items-center justify-center gap-2 px-4 py-2 bg-yellow-500 hover:bg-yellow-600 text-white font-medium rounded-lg transition disabled:opacity-50"
-                >
-                  {loading ? "Sending..." : <><Key className="w-5 h-5" /> Send OTP</>}
-                </motion.button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("login")}
-                  className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:underline text-sm justify-center mt-2"
-                >
-                  <ArrowLeft className="w-4 h-4" /> Back to Login
-                </button>
-              </motion.form>
-            )}
-          </AnimatePresence>
+              </div>
 
-          <p className="mt-6 text-center text-gray-500 dark:text-gray-400 text-sm">
-            &copy; 2025 MediSynthia Admin
-          </p>
-        </motion.div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-10 flex items-center justify-center gap-2 px-4 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[14px] font-medium hover:opacity-90 transition-opacity duration-150 disabled:opacity-50"
+              >
+                {loading ? (
+                  "Sending code..."
+                ) : (
+                  <>
+                    <KeyRound className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Send reset code</span>
+                  </>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab("login")}
+                className="w-full flex items-center justify-center gap-1.5 text-[13px] text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] transition-colors duration-150 pt-1"
+              >
+                <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
+                <span>Back to login</span>
+              </button>
+            </form>
+          )}
+        </div>
+
+        <p className="mt-6 text-center font-mono text-[12px] text-[#737373] dark:text-[#85858b]">
+          &copy; {new Date().getFullYear()} MediSynthia Admin
+        </p>
       </div>
     </div>
   );

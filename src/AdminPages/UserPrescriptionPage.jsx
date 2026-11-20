@@ -1,13 +1,23 @@
-import React, { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { adminApi, API_URL } from '../api/adminApi';
-import { toast } from 'react-toastify';
-import Swal from 'sweetalert2';
-import { motion } from 'framer-motion';
-import { 
-  ArrowLeft, FileText, Calendar, CheckCircle, XCircle, Clock,
-  Eye, Download, Trash2
-} from 'lucide-react';
+import React, { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { adminApi, API_URL } from "../api/adminApi";
+import { toast } from "react-toastify";
+import Swal from "sweetalert2";
+import {
+  ArrowLeft,
+  FileText,
+  Calendar,
+  Eye,
+  Trash2,
+  Loader2,
+} from "lucide-react";
+import { PageContainer, PageHeader, StatusDot } from "../components/AdminUI";
+
+const statusToneMap = {
+  Approved: "success",
+  Rejected: "danger",
+  Pending: "warning",
+};
 
 const UserPrescriptionPage = () => {
   const { userId } = useParams();
@@ -18,246 +28,243 @@ const UserPrescriptionPage = () => {
 
   useEffect(() => {
     const loadData = async () => {
+      setLoading(true);
+      const safetyTimer = setTimeout(() => setLoading(false), 5000);
       try {
-        setLoading(true);
-        
-        // Load user info
-        try {
-          const userRes = await adminApi.getUsers(1, 100);
-          const users = userRes?.data?.data || [];
-          const foundUser = users.find(u => u._id === userId);
+        const [usersRes, prescriptionsRes] = await Promise.allSettled([
+          adminApi.getUsers(1, 100),
+          adminApi.getPrescriptionsByUserId(userId),
+        ]);
+
+        if (usersRes.status === "fulfilled") {
+          const users = usersRes.value?.data?.data || [];
+          const foundUser = users.find((u) => u._id === userId);
           if (foundUser) {
             setUser(foundUser);
           }
-        } catch (userErr) {
-          console.error('Error loading user:', userErr);
         }
 
-        // Load prescriptions
-        const prescriptionsRes = await adminApi.getPrescriptionsByUserId(userId);
-        setPrescriptions(prescriptionsRes?.data?.prescriptions || []);
-      } catch (err) {
-        console.error('Error loading prescriptions:', err?.response || err);
-        toast.error('Failed to load prescriptions');
+        if (prescriptionsRes.status === "fulfilled") {
+          setPrescriptions(prescriptionsRes.value?.data?.prescriptions || []);
+        } else {
+          console.error(
+            "Error loading prescriptions:",
+            prescriptionsRes.reason
+          );
+          toast.error("Failed to load prescriptions");
+        }
       } finally {
+        clearTimeout(safetyTimer);
         setLoading(false);
       }
     };
     loadData();
   }, [userId]);
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case 'Approved':
-        return 'bg-emerald-100 text-emerald-700';
-      case 'Rejected':
-        return 'bg-red-100 text-red-700';
-      default:
-        return 'bg-amber-100 text-amber-700';
-    }
-  };
-
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case 'Approved':
-        return <CheckCircle className="w-4 h-4" />;
-      case 'Rejected':
-        return <XCircle className="w-4 h-4" />;
-      default:
-        return <Clock className="w-4 h-4" />;
-    }
-  };
-
   const formatDate = (dateString) => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric'
+    return date.toLocaleDateString("en-US", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
     });
   };
 
   const handleViewPrescription = (prescription) => {
     if (prescription.prescriptionUrl) {
-      const url = prescription.prescriptionUrl.startsWith('http') 
-        ? prescription.prescriptionUrl 
+      const url = prescription.prescriptionUrl.startsWith("http")
+        ? prescription.prescriptionUrl
         : `${API_URL}${prescription.prescriptionUrl}`;
-      window.open(url, '_blank');
+      window.open(url, "_blank");
     }
   };
 
   const handleDeletePrescription = async (id) => {
     const result = await Swal.fire({
-      title: 'Delete Prescription?',
-      text: 'Are you sure you want to delete this prescription?',
-      icon: 'warning',
+      title: "Delete prescription?",
+      text: "Are you sure you want to delete this prescription?",
+      icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: '#ef4444',
-      cancelButtonColor: '#6b7280',
-      confirmButtonText: 'Yes, Delete',
-      cancelButtonText: 'Cancel',
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Yes, delete",
+      cancelButtonText: "Cancel",
     });
 
     if (!result.isConfirmed) return;
-    
+
     try {
       await adminApi.deletePrescription(id);
-      setPrescriptions(prev => prev.filter(p => p._id !== id));
-      toast.success('Prescription deleted successfully');
+      setPrescriptions((prev) => prev.filter((p) => p._id !== id));
+      toast.success("Prescription deleted successfully");
     } catch (err) {
-      console.error('Error deleting prescription:', err);
-      toast.error('Failed to delete prescription');
+      console.error("Error deleting prescription:", err);
+      toast.error("Failed to delete prescription");
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-gray-600 font-medium">Loading prescriptions...</p>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className="max-w-5xl mx-auto mt-8 mb-12 px-4"
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+    <PageContainer>
+      <div className="mb-4">
         <button
+          type="button"
           onClick={() => navigate(`/user/${userId}`)}
-          className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition font-medium"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
         >
-          <ArrowLeft className="w-4 h-4" /> Back to User Details
+          <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
+          <span>Back to user details</span>
         </button>
       </div>
 
-      {/* User Info */}
+      <PageHeader
+        title="User prescriptions"
+        subtitle={
+          user
+            ? `${user.username} (${user.email}) — ${
+                prescriptions.length
+              } prescription${prescriptions.length !== 1 ? "s" : ""}`
+            : `${prescriptions.length} prescription${
+                prescriptions.length !== 1 ? "s" : ""
+              } found`
+        }
+        syncing={loading}
+      />
+
       {user && (
-        <div className="bg-emerald-50 rounded-xl p-4 mb-6 border border-emerald-100">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-emerald-600 rounded-full flex items-center justify-center text-white font-bold">
-              {user.username?.charAt(0).toUpperCase()}
-            </div>
-            <div>
-              <h2 className="font-semibold text-gray-800">{user.username}</h2>
-              <p className="text-sm text-gray-600">{user.email}</p>
-            </div>
+        <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-4 mb-6 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center text-[#059669] dark:text-[#10b981] font-medium text-[15px]">
+            {user.username?.charAt(0).toUpperCase()}
+          </div>
+          <div>
+            <h2 className="text-[14px] font-medium text-[#171717] dark:text-[#ededed]">
+              {user.username}
+            </h2>
+            <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+              {user.email}
+            </p>
           </div>
         </div>
       )}
 
-      {/* Page Title */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">User Prescriptions</h1>
-        <p className="text-gray-600">
-          {prescriptions.length} prescription{prescriptions.length !== 1 ? 's' : ''} found
-        </p>
-      </div>
-
-      {/* Prescriptions List */}
-      {prescriptions.length === 0 ? (
-        <div className="bg-white rounded-2xl shadow-lg border border-gray-100 p-12 text-center">
-          <FileText className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-          <h3 className="text-xl font-semibold text-gray-700 mb-2">No Prescriptions Found</h3>
-          <p className="text-gray-500">This user hasn't uploaded any prescriptions yet.</p>
+      {loading && prescriptions.length === 0 ? (
+        <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-12 flex flex-col items-center justify-center gap-3 text-[#737373] dark:text-[#85858b]">
+          <Loader2
+            className="w-5 h-5 animate-spin text-[#059669] dark:text-[#10b981]"
+            strokeWidth={1.5}
+          />
+          <p className="text-[13px]">Loading prescriptions...</p>
+        </div>
+      ) : prescriptions.length === 0 ? (
+        <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-12 text-center">
+          <FileText
+            className="w-10 h-10 text-[#737373] dark:text-[#85858b] mx-auto mb-3"
+            strokeWidth={1.5}
+          />
+          <h3 className="text-[15px] font-medium text-[#171717] dark:text-[#ededed] mb-1">
+            No prescriptions found
+          </h3>
+          <p className="text-[13px] text-[#737373] dark:text-[#85858b]">
+            This user has not uploaded any prescriptions yet.
+          </p>
         </div>
       ) : (
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           {prescriptions.map((prescription, index) => (
-            <motion.div
+            <div
               key={prescription._id}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
-              className="bg-white rounded-xl shadow-md border border-gray-100 overflow-hidden hover:shadow-lg hover:border-emerald-200 transition-all cursor-pointer"
               onClick={() => navigate(`/prescription/${prescription._id}`)}
+              className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-5 hover:border-[#059669]/40 dark:hover:border-[#10b981]/40 transition-colors duration-150 cursor-pointer"
             >
-              <div className="p-5">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3 mb-3">
-                      <div className="w-10 h-10 bg-emerald-100 rounded-lg flex items-center justify-center">
-                        <FileText className="w-5 h-5 text-emerald-600" />
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-gray-800">
-                          Prescription #{index + 1}
-                        </h3>
-                        <div className="flex items-center gap-2 text-sm text-gray-500">
-                          <Calendar className="w-3 h-3" />
-                          {formatDate(prescription.dateIssued || prescription.createdAt)}
-                        </div>
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center shrink-0">
+                      <FileText
+                        className="w-4 h-4 text-[#059669] dark:text-[#10b981]"
+                        strokeWidth={1.5}
+                      />
+                    </div>
+                    <div>
+                      <h3 className="text-[14px] font-medium text-[#171717] dark:text-[#ededed]">
+                        Prescription{" "}
+                        <span className="font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                          #{index + 1}
+                        </span>
+                      </h3>
+                      <div className="flex items-center gap-1.5 font-mono tabular-nums text-[12px] text-[#737373] dark:text-[#85858b] mt-0.5">
+                        <Calendar className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>
+                          {formatDate(
+                            prescription.dateIssued || prescription.createdAt
+                          )}
+                        </span>
                       </div>
                     </div>
-
-                    {/* Notes */}
-                    {prescription.notes && (
-                      <div className="mt-3 p-3 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">
-                          <span className="font-medium text-gray-700">Notes:</span> {prescription.notes}
-                        </p>
-                      </div>
-                    )}
                   </div>
 
-                  {/* Status */}
-                  <div className="flex flex-col items-end gap-2">
-                    <span className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(prescription.status)}`}>
-                      {getStatusIcon(prescription.status)}
-                      {prescription.status || 'Pending'}
-                    </span>
-                  </div>
+                  {prescription.notes && (
+                    <div className="mt-3 p-3 rounded-[8px] border border-neutral-900/[0.06] dark:border-white/[0.06] bg-[#fafafa] dark:bg-[#141415]">
+                      <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+                        <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                          Notes:
+                        </span>{" "}
+                        {prescription.notes}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
-                {/* Actions */}
-                <div className="mt-4 pt-4 border-t border-gray-100 flex flex-wrap gap-2 justify-between items-center">
-                  <div className="flex flex-wrap gap-2">
-                    {prescription.prescriptionUrl && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleViewPrescription(prescription);
-                        }}
-                        className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 rounded-lg text-sm font-medium transition"
-                      >
-                        <Eye className="w-4 h-4" /> View
-                      </button>
-                    )}
+                <StatusDot
+                  tone={statusToneMap[prescription.status] || "warning"}
+                  label={prescription.status || "Pending"}
+                />
+              </div>
+
+              <div className="mt-4 pt-3.5 border-t border-neutral-900/[0.08] dark:border-white/[0.08] flex flex-wrap gap-2 justify-between items-center">
+                <div className="flex flex-wrap gap-2">
+                  {prescription.prescriptionUrl && (
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        handleDeletePrescription(prescription._id);
+                        handleViewPrescription(prescription);
                       }}
-                      className="flex items-center gap-1.5 px-3 py-1.5 bg-red-100 hover:bg-red-200 text-red-700 rounded-lg text-sm font-medium transition"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-[#171717] dark:text-[#ededed] text-[12px] font-medium transition-colors duration-150"
                     >
-                      <Trash2 className="w-4 h-4" /> Delete
+                      <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>View file</span>
                     </button>
-                  </div>
+                  )}
                   <button
+                    type="button"
                     onClick={(e) => {
                       e.stopPropagation();
-                      navigate(`/prescription/${prescription._id}`);
+                      handleDeletePrescription(prescription._id);
                     }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-[#dc2626]/30 text-[#dc2626] dark:text-[#e5484d] hover:bg-[#dc2626]/10 text-[12px] font-medium transition-colors duration-150"
                   >
-                    <Eye className="w-4 h-4" /> Details
+                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    <span>Delete</span>
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/prescription/${prescription._id}`);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] hover:opacity-90 text-[12px] font-medium transition-opacity duration-150"
+                >
+                  <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Details</span>
+                </button>
               </div>
-            </motion.div>
+            </div>
           ))}
         </div>
       )}
-    </motion.section>
+    </PageContainer>
   );
 };
 
 export default UserPrescriptionPage;
-

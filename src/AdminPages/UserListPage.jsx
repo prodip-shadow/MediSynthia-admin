@@ -1,29 +1,54 @@
-import React, { useEffect, useState } from "react";
-import { motion } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { adminApi } from "../api/adminApi";
-import { Loader2, Search, RefreshCcw, Users, Shield, ShieldOff, ShoppingCart, X, DollarSign, Calendar, Package, Eye, Plus } from "lucide-react";
+import {
+  Loader2,
+  Search,
+  RefreshCcw,
+  ShoppingCart,
+  Package,
+  Eye,
+  Plus,
+} from "lucide-react";
 import toast from "react-hot-toast";
 import { toast as toastify } from "react-toastify";
 import Swal from "sweetalert2";
 import CreateOrder from "../components/CreateOrder";
+import {
+  PageContainer,
+  PageHeader,
+  StatusDot,
+  ModalShell,
+} from "../components/AdminUI";
 
-// Status configuration for orders
-const orderStatusConfig = {
-  Pending: { className: 'bg-yellow-100 text-yellow-700' },
-  Confirmed: { className: 'bg-cyan-100 text-cyan-700' },
-  Processing: { className: 'bg-purple-100 text-purple-700' },
-  Shipped: { className: 'bg-blue-100 text-blue-700' },
-  Delivered: { className: 'bg-green-100 text-green-700' },
-  Cancelled: { className: 'bg-red-100 text-red-700' },
+const orderStatusTone = {
+  Pending: "warning",
+  Confirmed: "info",
+  Processing: "info",
+  Shipped: "info",
+  Delivered: "success",
+  Cancelled: "danger",
 };
 
-const StatCard = ({ title, value }) => (
-  <div className="bg-white p-4 rounded-xl shadow-sm flex flex-col items-center hover:shadow-lg transition">
-    <p className="text-sm text-gray-500">{title}</p>
-    <h2 className="text-2xl font-bold text-gray-800 mt-1">{value}</h2>
-  </div>
-);
+const StatCard = ({ title, value, isActive, onClick, infoOnly }) => {
+  const Tag = infoOnly ? "div" : "button";
+  return (
+    <Tag
+      type={infoOnly ? undefined : "button"}
+      onClick={infoOnly ? undefined : onClick}
+      className={`w-full text-left bg-white dark:bg-[#19191b] border p-4 rounded-[12px] flex flex-col justify-between transition-colors duration-150 ${
+        isActive
+          ? "border-[#059669] dark:border-[#10b981]"
+          : "border-neutral-900/[0.08] dark:border-white/[0.08]"
+      } ${!infoOnly ? "hover:bg-[#fafafa] dark:hover:bg-[#232325] cursor-pointer" : ""}`}
+    >
+      <p className="text-[12px] text-[#737373] dark:text-[#85858b]">{title}</p>
+      <h2 className="text-[22px] font-mono tabular-nums font-medium text-[#171717] dark:text-[#ededed] mt-1">
+        {value}
+      </h2>
+    </Tag>
+  );
+};
 
 const ToggleSwitch = ({ isBlocked, userId, onToggle }) => {
   const [loading, setLoading] = useState(false);
@@ -36,72 +61,37 @@ const ToggleSwitch = ({ isBlocked, userId, onToggle }) => {
 
   return (
     <button
+      type="button"
       onClick={handleToggle}
       disabled={loading}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:ring-offset-2 ${isBlocked ? 'bg-red-500' : 'bg-emerald-500'}`}
+      title={isBlocked ? "Click to unblock" : "Click to block"}
+      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-150 focus:outline-none ${
+        isBlocked
+          ? "bg-[#dc2626] dark:bg-[#e5484d]"
+          : "bg-[#059669] dark:bg-[#10b981]"
+      }`}
     >
       <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isBlocked ? 'translate-x-1' : 'translate-x-6'}`}
+        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform duration-150 ${
+          isBlocked ? "translate-x-1" : "translate-x-4.5"
+        }`}
       />
       {loading && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <Loader2 className="w-4 h-4 animate-spin text-white" />
-        </div>
+        <span className="absolute inset-0 flex items-center justify-center">
+          <Loader2 className="w-3 h-3 animate-spin text-white" strokeWidth={1.5} />
+        </span>
       )}
     </button>
   );
 };
 
-// Modal Component (reused from OrderListPage)
-const Modal = ({ isOpen, onClose, title, children, size = "md" }) => {
-  if (!isOpen) return null;
-
-  const sizeClasses = {
-    sm: "max-w-md",
-    md: "max-w-lg",
-    lg: "max-w-2xl",
-    xl: "max-w-4xl"
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className={`relative bg-white rounded-2xl shadow-2xl w-full ${sizeClasses[size]} max-h-[90vh] overflow-hidden flex flex-col`}
-      >
-        <div className="flex items-center justify-between p-6 border-b bg-gray-50">
-          <h2 className="text-xl font-semibold text-gray-800">{title}</h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-gray-200 rounded-full transition-colors"
-          >
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6 flex-1">
-          {children}
-        </div>
-      </motion.div>
-    </div>
-  );
-};
-
 const UserListPage = () => {
   const [users, setUsers] = useState([]);
-  const [totalUser,setTotalUser] = useState([]);
+  const [totalUser, setTotalUser] = useState([]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [totalPages, setTotalPages] = useState(1);
   const [sortOrder, setSortOrder] = useState("desc");
   const [filterStatus, setFilterStatus] = useState("All");
@@ -118,18 +108,14 @@ const UserListPage = () => {
   const filteredUsers = users.filter((u) => {
     if (filterStatus === "Active") return !u.isBlocked;
     if (filterStatus === "Blocked") return u.isBlocked;
-    return true; // All
+    if (filterStatus === "Verified") return u.isVerified;
+    return true;
   });
 
-  const total = users.length;
-
-  useEffect(() => {
-    fetchUsers();
-  }, [page, sortOrder]);
-
-  const fetchUsers = async () => {
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    const safetyTimer = setTimeout(() => setLoading(false), 5000);
     try {
-      setLoading(true);
       const response = await adminApi.getUsers(page, limit, sortOrder);
       if (response.data.success) {
         setUsers(response.data.data || []);
@@ -139,27 +125,31 @@ const UserListPage = () => {
     } catch (error) {
       toast.error("Failed to load users");
     } finally {
+      clearTimeout(safetyTimer);
       setLoading(false);
     }
-  };
+  }, [page, limit, sortOrder]);
+
+  useEffect(() => {
+    fetchUsers();
+  }, [fetchUsers]);
 
   const handleSearch = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!search.trim()) return fetchUsers();
+    setLoading(true);
+    const safetyTimer = setTimeout(() => setLoading(false), 5000);
     try {
-      setLoading(true);
       const response = await adminApi.searchUsers(search);
       if (response.data.success) {
-
-        setUsers(response.data.results || []); // <-- corrected here
-
+        setUsers(response.data.results || []);
         setTotalPages(1);
         setPage(1);
       }
     } catch (error) {
-
-      setUsers([])
+      setUsers([]);
     } finally {
+      clearTimeout(safetyTimer);
       setLoading(false);
     }
   };
@@ -172,12 +162,12 @@ const UserListPage = () => {
   const handleToggleUserStatus = async (userId, shouldBlock) => {
     const action = shouldBlock ? "block" : "unblock";
     const result = await Swal.fire({
-      title: `${shouldBlock ? "Block" : "Unblock"} User?`,
+      title: `${shouldBlock ? "Block" : "Unblock"} user?`,
       text: `Are you sure you want to ${action} this user?`,
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: shouldBlock ? "#ef4444" : "#10b981",
-      cancelButtonColor: "#6b7280",
+      confirmButtonColor: shouldBlock ? "#dc2626" : "#059669",
+      cancelButtonColor: "#525252",
       confirmButtonText: `Yes, ${action}`,
       cancelButtonText: "Cancel",
     });
@@ -191,25 +181,24 @@ const UserListPage = () => {
         await adminApi.unblockUser(userId);
       }
 
-      // Update local state
-      setUsers(prevUsers =>
-        prevUsers.map(user =>
+      setUsers((prevUsers) =>
+        prevUsers.map((user) =>
           user._id === userId ? { ...user, isBlocked: shouldBlock } : user
         )
       );
-      toastify.success(shouldBlock ? "User blocked successfully" : "User unblocked successfully");
+      toastify.success(
+        shouldBlock ? "User blocked successfully" : "User unblocked successfully"
+      );
     } catch (error) {
       toastify.error("Failed to update user status");
-      fetchUsers(); // Refresh to get original state
+      fetchUsers();
     }
   };
 
-  // Order-related functions
   const openOrderModal = async (user) => {
     setSelectedUser(user);
     setShowOrderModal(true);
 
-    // Fetch user's orders
     try {
       setOrderLoading(true);
       const response = await adminApi.getOrdersByUserId(user._id);
@@ -246,188 +235,226 @@ const UserListPage = () => {
     navigate(`/user/${userId}`);
   };
 
+  const statItems = [
+    { label: "Total Users", filterKey: "All", value: totalUser.length },
+    {
+      label: "Active",
+      filterKey: "Active",
+      value: totalUser.filter((u) => !u.isBlocked).length,
+    },
+    {
+      label: "Blocked",
+      filterKey: "Blocked",
+      value: totalUser.filter((u) => u.isBlocked).length,
+    },
+    {
+      label: "Verified",
+      filterKey: "Verified",
+      value: totalUser.filter((u) => u.isVerified).length,
+    },
+    { label: "Page", value: `${page}/${totalPages}`, infoOnly: true },
+  ];
 
   return (
-    <section className=" mx-auto mt-6 px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-6 rounded-2xl bg-emerald-500 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-3">
-              <Users className="h-7 w-7" />
-              <h1 className="text-2xl font-semibold"> Users</h1>
-            </div>
-            <p className="text-gray-200 text-sm mt-1">Monitor, block, or unblock users in your system</p>
-          </div>
-
-          {/* Search */}
-          <div onKeyUp={handleSearch} className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search user..."
-              className="w-full rounded-lg bg-white/90 pl-9 pr-10 py-2 text-sm sm:text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-white"
-            />
-
-            {search && (
-              <button
-                type="button"
-                onClick={clearSearch}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
-              >
-                clear
-              </button>
-            )}
-          </div>
-
-          <button
-            onClick={fetchUsers}
-            className="flex items-center gap-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-700 px-3 py-2 rounded-lg transition"
-          >
-            <RefreshCcw size={16} /> <span className="text-sm">Refresh</span>
-          </button>
-        </div>
-      </motion.div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-        {[
-          { label: "Total Users", value: totalUser.length },
-          { label: "Active", value: totalUser.filter(u => !u.isBlocked).length },
-          { label: "Blocked", value: totalUser.filter(u => u.isBlocked).length },
-          { label: "Verified", value: totalUser.filter(u => u.isVerified).length },
-          { label: "Page", value: `${page}/${totalPages}`, infoOnly: true },
-        ].map(({ label, value, infoOnly }) => {
-          const isActive = filterStatus === label;
-
-          return (
-            <button
-              key={label}
-              disabled={infoOnly}
-              onClick={() => !infoOnly && setFilterStatus(label)}
-              className={`
-          rounded-xl transition transform hover:scale-[1.02]
-          ${isActive ? "ring-2 ring-emerald-500" : ""}
-          ${infoOnly ? "cursor-default" : ""}
-        `}
+    <PageContainer>
+      <PageHeader
+        title="Users"
+        subtitle="Monitor customer accounts, manage access, and inspect user orders"
+        syncing={loading}
+        actions={
+          <>
+            <select
+              value={sortOrder}
+              onChange={(e) => setSortOrder(e.target.value)}
+              aria-label="Sort users"
+              className="rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] px-3 py-2 text-[13px] font-medium text-[#171717] dark:text-[#ededed] focus:outline-none focus:border-[#059669]"
             >
-              <StatCard title={label} value={value} />
+              <option value="desc">Newest first</option>
+              <option value="asc">Oldest first</option>
+            </select>
+            <button
+              type="button"
+              onClick={fetchUsers}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
+            >
+              <RefreshCcw
+                className="w-4 h-4 text-[#525252] dark:text-[#a1a1a6]"
+                strokeWidth={1.5}
+              />
+              <span>Refresh</span>
             </button>
-          );
-        })}
+          </>
+        }
+      />
+
+      {/* Search */}
+      <div className="mb-6">
+        <form onSubmit={handleSearch} className="relative w-full sm:max-w-sm">
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#737373] dark:text-[#85858b]"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyUp={(e) => {
+              if (e.key === "Enter") handleSearch(e);
+            }}
+            placeholder="Search user by name, email, or phone..."
+            className="w-full rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] pl-9 pr-14 py-2 text-[13px] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981]"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={clearSearch}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed]"
+            >
+              Clear
+            </button>
+          )}
+        </form>
       </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-6">
+        {statItems.map(({ label, filterKey, value, infoOnly }) => (
+          <StatCard
+            key={label}
+            title={label}
+            value={value}
+            infoOnly={infoOnly}
+            isActive={!infoOnly && filterStatus === filterKey}
+            onClick={() => !infoOnly && setFilterStatus(filterKey)}
+          />
+        ))}
+      </div>
+
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg shadow border border-gray-200 bg-white">
-        {loading ? (
-          <div className="flex justify-center items-center py-10">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
-          </div>
-        ) : (
-          <table className="min-w-full text-sm text-gray-700">
-            <thead className="bg-gray-50 text-gray-600 uppercase text-xs">
+      <div className="overflow-x-auto rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b]">
+        <table className="min-w-full text-[13px] text-[#171717] dark:text-[#ededed]">
+          <thead className="bg-[#f4f4f5] dark:bg-[#232325] text-[#525252] dark:text-[#a1a1a6] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
+            <tr>
+              <th className="px-4 py-3 text-left font-medium">#</th>
+              <th className="px-4 py-3 text-left font-medium">Name</th>
+              <th className="px-4 py-3 text-left font-medium">Email</th>
+              <th className="px-4 py-3 text-left font-medium">Phone</th>
+              <th className="px-4 py-3 text-left font-medium">Verified</th>
+              <th className="px-4 py-3 text-left font-medium">Status</th>
+              <th className="px-4 py-3 text-left font-medium">Registered</th>
+              <th className="px-4 py-3 text-center font-medium">Access</th>
+              <th className="px-4 py-3 text-right font-medium">Orders</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-neutral-900/[0.06] dark:divide-white/[0.06]">
+            {loading && users.length === 0 ? (
               <tr>
-                <th className="px-4 py-3 text-left">#</th>
-                <th className="px-4 py-3 text-left">Name</th>
-                <th className="px-4 py-3 text-left">Email</th>
-                <th className="px-4 py-3 text-left">Phone</th>
-                <th className="px-4 py-3 text-left">Verified</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-left">Registered</th>
-                <th className="px-4 py-3 text-center">Actions</th>
-                <th className="px-4 py-3 text-center">Order</th>
+                <td
+                  colSpan="9"
+                  className="text-center py-12 text-[#737373] dark:text-[#85858b]"
+                >
+                  <Loader2
+                    className="w-5 h-5 animate-spin mx-auto mb-2 text-[#059669] dark:text-[#10b981]"
+                    strokeWidth={1.5}
+                  />
+                  <span>Loading users...</span>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {users.length === 0 ? (
-                <tr>
-                  <td colSpan="9" className="text-center py-6 text-gray-500">
-                    No users found.
+            ) : filteredUsers.length === 0 ? (
+              <tr>
+                <td
+                  colSpan="9"
+                  className="text-center py-12 text-[#737373] dark:text-[#85858b]"
+                >
+                  No users found.
+                </td>
+              </tr>
+            ) : (
+              filteredUsers.map((user, index) => (
+                <tr
+                  key={user._id}
+                  onClick={() => handleRowClick(user._id)}
+                  className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325]/60 transition-colors duration-150 cursor-pointer"
+                >
+                  <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                    {(page - 1) * limit + index + 1}
+                  </td>
+                  <td className="px-4 py-3 font-medium text-[#171717] dark:text-[#ededed]">
+                    {user.username || "—"}
+                  </td>
+                  <td className="px-4 py-3 text-[#525252] dark:text-[#a1a1a6]">
+                    {user.email}
+                  </td>
+                  <td className="px-4 py-3 font-mono tabular-nums text-[#525252] dark:text-[#a1a1a6]">
+                    {user.phone || "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <StatusDot
+                      tone={user.isVerified ? "success" : "warning"}
+                      label={user.isVerified ? "Yes" : "No"}
+                    />
+                  </td>
+                  <td className="px-4 py-3">
+                    <StatusDot
+                      tone={user.isBlocked ? "danger" : "success"}
+                      label={user.isBlocked ? "Blocked" : "Active"}
+                    />
+                  </td>
+                  <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                    {new Date(user.createdAt).toLocaleDateString()}
+                  </td>
+                  <td
+                    className="px-4 py-3 text-center"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <ToggleSwitch
+                      isBlocked={user.isBlocked}
+                      userId={user._id}
+                      onToggle={handleToggleUserStatus}
+                    />
+                  </td>
+                  <td
+                    className="px-4 py-3 text-right"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openOrderModal(user)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-[#171717] dark:text-[#ededed] text-[12px] font-medium transition-colors duration-150"
+                    >
+                      <ShoppingCart
+                        className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
+                        strokeWidth={1.5}
+                      />
+                      <span>Orders</span>
+                    </button>
                   </td>
                 </tr>
-              ) : (
-                users.map((user, index) => (
-                  <tr
-                    key={user._id}
-                    onClick={() => handleRowClick(user._id)}
-                    className="hover:bg-emerald-50 transition-colors cursor-pointer"
-                  >
-                    <td className="px-4 py-3 border-t">
-                      {(page - 1) * limit + index + 1}
-                    </td>
-                    <td className="px-4 py-3 border-t font-medium">
-                      {user.username || "—"}
-                    </td>
-                    <td className="px-4 py-3 border-t">{user.email}</td>
-                    <td className="px-4 py-3 border-t">{user.phone || "—"}</td>
-                    <td className="px-4 py-3 border-t">
-                      <span
-                        className={`px-2 py-1 text-xs font-semibold rounded-full ${user.isVerified
-                          ? "bg-green-100 text-green-700"
-                          : "bg-yellow-100 text-yellow-700"
-                          }`}
-                      >
-                        {user.isVerified ? "Yes" : "No"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 border-t">
-                      <span
-                        className={`px-2 py-1 text-xs font-semibold rounded-full ${user.isBlocked
-                          ? "bg-red-100 text-red-700"
-                          : "bg-green-100 text-green-700"
-                          }`}
-                      >
-                        {user.isBlocked ? "Blocked" : "Active"}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 border-t">
-                      {new Date(user.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-4 py-3 border-t text-center" onClick={(e) => e.stopPropagation()}>
-                      <ToggleSwitch
-                        isBlocked={user.isBlocked}
-                        userId={user._id}
-                        onToggle={handleToggleUserStatus}
-                      />
-                    </td>
-                    <td className="px-4 py-3 border-t text-center" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        onClick={() => openOrderModal(user)}
-                        className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-medium transition-colors mx-auto"
-                      >
-                        <ShoppingCart className="w-3.5 h-3.5" />
-                        Order
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        )}
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
 
       {/* Pagination */}
-      <div className="mt-6 flex justify-between items-center text-sm text-gray-600">
-        <p>
+      <div className="mt-6 flex justify-between items-center text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+        <p className="font-mono tabular-nums">
           Page {page} of {totalPages}
         </p>
         <div className="flex gap-2">
           <button
+            type="button"
             onClick={() => setPage((p) => Math.max(p - 1, 1))}
             disabled={page === 1}
-            className="px-3 py-1 border rounded-md hover:bg-gray-100 disabled:opacity-40"
+            className="px-3.5 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors duration-150 font-medium"
           >
             Prev
           </button>
           <button
+            type="button"
             onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
             disabled={page === totalPages}
-            className="px-3 py-1 border rounded-md hover:bg-gray-100 disabled:opacity-40"
+            className="px-3.5 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors duration-150 font-medium"
           >
             Next
           </button>
@@ -435,105 +462,126 @@ const UserListPage = () => {
       </div>
 
       {/* User Orders Modal */}
-      <Modal
+      <ModalShell
         isOpen={showOrderModal}
-        onClose={() => { setShowOrderModal(false); setSelectedUser(null); setUserOrders([]); }}
-        title={`Orders for ${selectedUser?.username || 'User'}`}
-        size="xl"
+        onClose={() => {
+          setShowOrderModal(false);
+          setSelectedUser(null);
+          setUserOrders([]);
+        }}
+        title={`Orders for ${selectedUser?.username || "User"}`}
+        maxWidth="max-w-3xl"
       >
-        <div className="flex justify-between items-center mb-4 pb-3 border-b border-gray-100">
-          <p className="text-xs text-gray-500">
-            Total Orders: <span className="font-bold text-gray-700">{userOrders.length}</span>
+        <div className="flex justify-between items-center mb-4 pb-3 border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
+          <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+            Total orders:{" "}
+            <span className="font-mono tabular-nums font-medium text-[#171717] dark:text-[#ededed]">
+              {userOrders.length}
+            </span>
           </p>
           <button
+            type="button"
             onClick={() => setShowCreateOrder(true)}
-            className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition"
+            className="inline-flex items-center gap-1.5 bg-[#059669] hover:bg-[#047857] text-white px-3 py-1.5 rounded-[8px] text-[12px] font-medium transition-colors duration-150"
           >
-            <Plus className="w-3.5 h-3.5" />
-            Create New Order for User
+            <Plus className="w-3.5 h-3.5" strokeWidth={1.5} />
+            <span>Create order for user</span>
           </button>
         </div>
 
         {orderLoading ? (
-          <div className="flex justify-center items-center py-10">
-            <Loader2 className="w-6 h-6 animate-spin text-emerald-600" />
+          <div className="flex justify-center items-center py-12">
+            <Loader2
+              className="w-5 h-5 animate-spin text-[#059669] dark:text-[#10b981]"
+              strokeWidth={1.5}
+            />
           </div>
         ) : userOrders.length === 0 ? (
           <div className="text-center py-10">
-            <Package className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-            <p className="text-gray-500 text-base font-medium mb-3">No orders found for this user</p>
+            <Package
+              className="w-10 h-10 text-[#737373] dark:text-[#85858b] mx-auto mb-3"
+              strokeWidth={1.5}
+            />
+            <p className="text-[14px] text-[#525252] dark:text-[#a1a1a6] font-medium mb-3">
+              No orders found for this user
+            </p>
             <button
+              type="button"
               onClick={() => setShowCreateOrder(true)}
-              className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow-sm transition"
+              className="inline-flex items-center gap-1.5 bg-[#059669] hover:bg-[#047857] text-white px-3.5 py-2 rounded-[8px] text-[13px] font-medium transition-colors duration-150"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Create First Order
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
+              <span>Create first order</span>
             </button>
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {userOrders.map((order) => (
               <div
                 key={order._id}
-                className="bg-gray-50 rounded-lg p-4 border border-gray-200 hover:border-emerald-300 transition"
+                className="rounded-[12px] p-4 border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]"
               >
                 <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
                   <div>
-                    <p className="font-semibold text-gray-800">{order.orderId}</p>
-                    <p className="text-sm text-gray-500">
+                    <p className="font-mono tabular-nums text-[13px] font-medium text-[#171717] dark:text-[#ededed]">
+                      {order.orderId}
+                    </p>
+                    <p className="font-mono tabular-nums text-[12px] text-[#737373] dark:text-[#85858b] mt-0.5">
                       {new Date(order.createdAt).toLocaleDateString("en-GB", {
                         day: "2-digit",
                         month: "short",
                         year: "numeric",
                       })}
-
                     </p>
                   </div>
-                  <span
-                    className={`px-3 py-1 rounded-full text-xs font-medium ${orderStatusConfig[order.orderStatus]?.className || 'bg-gray-100 text-gray-700'
-                      }`}
-                  >
-                    {order.orderStatus}
-                  </span>
+                  <StatusDot
+                    tone={orderStatusTone[order.orderStatus] || "neutral"}
+                    label={order.orderStatus}
+                  />
                 </div>
 
-                <div className="space-y-2 mb-3">
+                <div className="space-y-1.5 mb-3">
                   {order.items?.map((item, idx) => (
-                    <div key={idx} className="flex justify-between text-sm">
-                      <span className="text-gray-600">
+                    <div
+                      key={idx}
+                      className="flex justify-between text-[13px] text-[#525252] dark:text-[#a1a1a6]"
+                    >
+                      <span>
                         {item.name} x {item.quantity}
                       </span>
-                      <span className="font-medium">৳{item.price?.toFixed(2)}</span>
+                      <span className="font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
+                        ৳{item.price?.toFixed(2)}
+                      </span>
                     </div>
                   ))}
                 </div>
 
-                <div className="flex justify-between items-center pt-3 border-t border-gray-200">
-                  <span className="font-bold text-emerald-600">
+                <div className="flex justify-between items-center pt-3 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
+                  <span className="font-mono tabular-nums text-[13px] font-medium text-[#059669] dark:text-[#10b981]">
                     Total: ৳{order.totalAmount?.toFixed(2)}
                   </span>
                   <button
+                    type="button"
                     onClick={() => navigate(`/order/${order.orderId}`)}
-                    className="flex items-center gap-1 text-blue-600 hover:text-blue-800 text-sm font-medium"
+                    className="inline-flex items-center gap-1.5 text-[#171717] dark:text-[#ededed] hover:text-[#059669] dark:hover:text-[#10b981] text-[12px] font-medium"
                   >
-                    <Eye className="w-4 h-4" />
-                    View Details
+                    <Eye className="w-4 h-4" strokeWidth={1.5} />
+                    <span>View details</span>
                   </button>
                 </div>
               </div>
             ))}
           </div>
         )}
-      </Modal>
+      </ModalShell>
 
-      {/* Real Customer Order Creation Modal */}
       <CreateOrder
         isOpen={showCreateOrder}
         onClose={() => setShowCreateOrder(false)}
         user={selectedUser}
         onOrderCreated={handleOrderCreated}
       />
-    </section>
+    </PageContainer>
   );
 };
 

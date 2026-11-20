@@ -1,14 +1,14 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
+import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 
-// CLASS COMPONENT (Error Boundary)
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
     this.state = { hasError: false };
   }
 
-  static getDerivedStateFromError(error) {
+  static getDerivedStateFromError() {
     return { hasError: true };
   }
 
@@ -16,14 +16,12 @@ class ErrorBoundary extends React.Component {
     console.error("Caught by ErrorBoundary:", error, errorInfo);
   }
 
-  // Method to reset the error
   resetError = () => {
     this.setState({ hasError: false });
   };
 
   render() {
     if (this.state.hasError) {
-      // Render the functional fallback component and pass resetError
       return <ErrorFallback resetError={this.resetError} />;
     }
 
@@ -31,61 +29,49 @@ class ErrorBoundary extends React.Component {
   }
 }
 
-// FUNCTIONAL COMPONENT (FALLBACK UI)
 function ErrorFallback({ resetError }) {
   const navigate = useNavigate();
 
   const handleGoHome = () => {
-    resetError();   // reset the error state first
-    navigate("/");  // navigate to home
+    resetError();
+    navigate("/");
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gradient-to-br from-red-50 to-red-100 p-6">
-      <div className="bg-white shadow-2xl rounded-3xl p-10 md:p-16 max-w-lg text-center animate-fade-in">
-        <div className="flex justify-center mb-6">
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            className="h-20 w-20 text-red-600 animate-bounce"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 
-              1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L4.34 
-              16c-.77 1.333.192 3 1.732 3z"
-            />
-          </svg>
+    <div className="flex items-center justify-center min-h-screen bg-[#fafafa] dark:bg-[#141415] px-4">
+      <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[16px] p-6 sm:p-8 max-w-[440px] w-full">
+        <div className="w-10 h-10 rounded-[10px] bg-[#dc2626]/[0.08] dark:bg-[#e5484d]/10 border border-[#dc2626]/20 dark:border-[#e5484d]/25 flex items-center justify-center mb-4">
+          <AlertTriangle
+            className="w-4 h-4 text-[#dc2626] dark:text-[#e5484d]"
+            strokeWidth={1.5}
+          />
         </div>
 
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">
-          Oops! Something went wrong
+        <h1 className="text-[20px] font-medium tracking-[-0.02em] text-[#171717] dark:text-[#ededed] mb-1.5">
+          Something went wrong
         </h1>
-        <p className="text-gray-600 mb-6">
-          An unexpected error occurred. Refresh or go back home.
+        <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6] leading-relaxed mb-6">
+          An unexpected error occurred while rendering this view. Refresh the
+          page or return home.
         </p>
 
-        <div className="flex flex-col sm:flex-row justify-center gap-4">
+        <div className="flex flex-col sm:flex-row gap-2.5">
           <button
+            type="button"
             onClick={() => window.location.reload()}
-            className="px-6 py-3 bg-red-600 text-white rounded-xl shadow-lg hover:bg-red-700 transition-all duration-300 transform hover:scale-105"
+            className="flex-1 h-10 inline-flex items-center justify-center gap-2 px-4 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[14px] font-medium hover:opacity-90 transition-opacity duration-150"
           >
-            Refresh
+            <RefreshCw className="w-4 h-4" strokeWidth={1.5} />
+            <span>Refresh page</span>
           </button>
           <button
+            type="button"
             onClick={handleGoHome}
-            className="px-6 py-3 border border-gray-300 rounded-xl shadow-lg hover:bg-gray-100 transition-all duration-300 transform hover:scale-105"
+            className="flex-1 h-10 inline-flex items-center justify-center gap-2 px-4 rounded-[8px] border border-neutral-900/[0.12] dark:border-white/[0.12] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] text-[14px] font-medium hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
           >
-            Go Home
+            <Home className="w-4 h-4" strokeWidth={1.5} />
+            <span>Go home</span>
           </button>
-        </div>
-
-        <div className="mt-8 text-gray-400 text-sm">
-          🚀 We are already working to fix it!
         </div>
       </div>
     </div>

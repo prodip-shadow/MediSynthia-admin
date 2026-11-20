@@ -1,30 +1,36 @@
-import React, { useEffect, useState } from "react";
-import { motion } from 'framer-motion';
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { adminApi } from "../api/adminApi";
 import { useAuth } from "../contexts/AuthContext";
-import { 
-  Loader2, 
-  Search, 
-  RefreshCcw, 
-  Shield, 
-  ShieldOff, 
-  X, 
-  Eye, 
-  EyeOff, 
-  Trash2, 
-  Crown, 
-  KeyRound, 
+import {
+  Loader2,
+  Search,
+  RefreshCcw,
+  Shield,
+  Eye,
+  EyeOff,
+  Trash2,
+  Crown,
+  KeyRound,
   AlertTriangle,
-  UserPlus
+  UserPlus,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { toast as toastify } from "react-toastify";
 import Swal from "sweetalert2";
+import {
+  PageContainer,
+  PageHeader,
+  StatusDot,
+  ModalShell,
+  DrawerShell,
+} from "../components/AdminUI";
 
 const StatCard = ({ title, value }) => (
-  <div className="bg-white p-4 rounded-xl shadow-sm flex flex-col items-center hover:shadow-lg transition">
-    <p className="text-sm text-gray-500">{title}</p>
-    <h2 className="text-2xl font-bold text-gray-800 mt-1">{value}</h2>
+  <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] p-4 rounded-[12px] flex flex-col justify-between">
+    <p className="text-[12px] text-[#737373] dark:text-[#85858b]">{title}</p>
+    <h2 className="text-[22px] font-mono tabular-nums font-medium text-[#171717] dark:text-[#ededed] mt-1">
+      {value}
+    </h2>
   </div>
 );
 
@@ -37,74 +43,78 @@ const ToggleSwitch = ({ isBlocked, adminId, onToggle, disabled }) => {
     setLoading(false);
   };
   return (
-    <button 
-      onClick={handleToggle} 
-      disabled={disabled || loading} 
-      title={disabled ? "Action disabled" : isBlocked ? "Click to unblock" : "Click to deactivate/block"}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        disabled ? 'opacity-40 cursor-not-allowed bg-gray-300' : isBlocked ? 'bg-red-500' : 'bg-emerald-500'
+    <button
+      type="button"
+      onClick={handleToggle}
+      disabled={disabled || loading}
+      title={
+        disabled
+          ? "Action disabled"
+          : isBlocked
+          ? "Click to unblock"
+          : "Click to deactivate or block"
+      }
+      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors duration-150 ${
+        disabled
+          ? "opacity-40 cursor-not-allowed bg-neutral-300 dark:bg-neutral-700"
+          : isBlocked
+          ? "bg-[#dc2626] dark:bg-[#e5484d]"
+          : "bg-[#059669] dark:bg-[#10b981]"
       }`}
     >
-      <span className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${isBlocked ? 'translate-x-1' : 'translate-x-6'}`} />
-      {loading && <div className="absolute inset-0 flex items-center justify-center"><Loader2 className="w-4 h-4 animate-spin text-white" /></div>}
-    </button>
-  );
-};
-
-const Modal = ({ isOpen, onClose, title, children, size = "md" }) => {
-  if (!isOpen) return null;
-  const sizeClasses = { sm: "max-w-md", md: "max-w-lg", lg: "max-w-2xl", xl: "max-w-4xl" };
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <motion.div 
-        initial={{ opacity: 0 }} 
-        animate={{ opacity: 1 }} 
-        exit={{ opacity: 0 }} 
-        onClick={onClose} 
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm" 
+      <span
+        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform duration-150 ${
+          isBlocked ? "translate-x-1" : "translate-x-4.5"
+        }`}
       />
-      <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }} 
-        animate={{ opacity: 1, scale: 1 }} 
-        className={`relative bg-white rounded-2xl shadow-2xl w-full ${sizeClasses[size]} max-h-[90vh] overflow-hidden flex flex-col`}
-      >
-        <div className="flex items-center justify-between p-6 border-b bg-gray-50">
-          <h2 className="text-xl font-semibold text-gray-800">{title}</h2>
-          <button onClick={onClose} className="p-2 hover:bg-gray-200 rounded-full transition"><X className="w-5 h-5 text-gray-500" /></button>
-        </div>
-        <div className="overflow-y-auto p-6 flex-1">{children}</div>
-      </motion.div>
-    </div>
+      {loading && (
+        <span className="absolute inset-0 flex items-center justify-center">
+          <Loader2 className="w-3 h-3 animate-spin text-white" strokeWidth={1.5} />
+        </span>
+      )}
+    </button>
   );
 };
 
 const AdminListPage = () => {
   const { admin: currentAdmin } = useAuth();
   const storedRole = localStorage.getItem("role");
-  const isSuperAdmin = currentAdmin?.role === "super_admin" || storedRole === "super_admin";
+  const isSuperAdmin =
+    currentAdmin?.role === "super_admin" || storedRole === "super_admin";
   const currentAdminId = currentAdmin?._id || currentAdmin?.id;
-  const currentAdminEmail = (currentAdmin?.email || localStorage.getItem("email") || "").toLowerCase().trim();
+  const currentAdminEmail = (
+    currentAdmin?.email ||
+    localStorage.getItem("email") ||
+    ""
+  )
+    .toLowerCase()
+    .trim();
 
   const [admins, setAdmins] = useState([]);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [totalPages, setTotalPages] = useState(1);
-  const [stats, setStats] = useState({ total: 0, verified: 0, loggedIn: 0, blocked: 0 });
+  const [stats, setStats] = useState({
+    total: 0,
+    verified: 0,
+    loggedIn: 0,
+    blocked: 0,
+  });
   const [selectedAdmin, setSelectedAdmin] = useState(null);
 
   // 2FA Delete Admin Modal States
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteTargetAdmin, setDeleteTargetAdmin] = useState(null);
-  const [deleteStep, setDeleteStep] = useState(1); // 1 = Password, 2 = 2FA OTP
+  const [deleteStep, setDeleteStep] = useState(1);
   const [superAdminPassword, setSuperAdminPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [deleteOtp, setDeleteOtp] = useState(["", "", "", "", "", ""]);
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [otpResendCooldown, setOtpResendCooldown] = useState(0);
 
-  // Add New Admin Modal States (Super Admin)
+  // Add New Admin Drawer States (Super Admin)
   const [addAdminModalOpen, setAddAdminModalOpen] = useState(false);
   const [addAdminData, setAddAdminData] = useState({
     username: "",
@@ -114,65 +124,121 @@ const AdminListPage = () => {
   });
   const [addAdminLoading, setAddAdminLoading] = useState(false);
 
-  // Helper: check if target admin is the logged in super admin
+  const isFirstSearchMount = useRef(true);
+
   const isSelfAdmin = (targetAdmin) => {
     if (!targetAdmin) return false;
-    if (currentAdminId && (targetAdmin._id === currentAdminId || targetAdmin.id === currentAdminId)) return true;
-    if (currentAdminEmail && targetAdmin.email?.toLowerCase().trim() === currentAdminEmail) return true;
+    if (
+      currentAdminId &&
+      (targetAdmin._id === currentAdminId || targetAdmin.id === currentAdminId)
+    )
+      return true;
+    if (
+      currentAdminEmail &&
+      targetAdmin.email?.toLowerCase().trim() === currentAdminEmail
+    )
+      return true;
     return false;
   };
 
-  useEffect(() => { 
-    fetchAdmins(); 
-    fetchStats(); 
-  }, [page]);
+  const fetchAdminsAndStats = useCallback(
+    async (targetPage = page) => {
+      setLoading(true);
+      const safetyTimer = setTimeout(() => setLoading(false), 5000);
+      try {
+        const [adminsRes, statsRes] = await Promise.allSettled([
+          adminApi.getAdmins(targetPage, limit),
+          adminApi.getAdminStats(),
+        ]);
 
-  // Resend cooldown timer
-  useEffect(() => {
-    if (otpResendCooldown > 0) {
-      const timer = setTimeout(() => setOtpResendCooldown(c => c - 1), 1000);
-      return () => clearTimeout(timer);
-    }
-  }, [otpResendCooldown]);
+        if (
+          adminsRes.status === "fulfilled" &&
+          adminsRes.value?.data?.success
+        ) {
+          setAdmins(adminsRes.value.data.data || []);
+          setTotalPages(adminsRes.value.data.pagination?.totalPages || 1);
+        } else if (adminsRes.status === "rejected") {
+          toast.error("Failed to load admins");
+        }
+
+        if (statsRes.status === "fulfilled" && statsRes.value?.data?.success) {
+          setStats(
+            statsRes.value.data.data || {
+              total: 0,
+              verified: 0,
+              loggedIn: 0,
+              blocked: 0,
+            }
+          );
+        }
+      } finally {
+        clearTimeout(safetyTimer);
+        setLoading(false);
+      }
+    },
+    [limit, page]
+  );
 
   const fetchAdmins = async () => {
-    try { 
-      setLoading(true); 
-      const response = await adminApi.getAdmins(page, limit); 
-      if (response.data.success) { 
-        setAdmins(response.data.data || []); 
-        setTotalPages(response.data.pagination?.totalPages || 1); 
-      } 
-    } 
-    catch (error) { 
-      toast.error("Failed to load admins"); 
-    } 
-    finally { 
-      setLoading(false); 
+    setLoading(true);
+    const safetyTimer = setTimeout(() => setLoading(false), 5000);
+    try {
+      const response = await adminApi.getAdmins(page, limit);
+      if (response.data.success) {
+        setAdmins(response.data.data || []);
+        setTotalPages(response.data.pagination?.totalPages || 1);
+      }
+    } catch (error) {
+      toast.error("Failed to load admins");
+    } finally {
+      clearTimeout(safetyTimer);
+      setLoading(false);
     }
   };
 
   const fetchStats = async () => {
-    try { 
-      const response = await adminApi.getAdminStats(); 
-      if (response.data.success) { 
-        setStats(response.data.data || { total: 0, verified: 0, loggedIn: 0, blocked: 0 }); 
-      } 
-    } 
-    catch (error) { 
-      console.error("Error fetching stats:", error); 
+    try {
+      const response = await adminApi.getAdminStats();
+      if (response.data.success) {
+        setStats(
+          response.data.data || {
+            total: 0,
+            verified: 0,
+            loggedIn: 0,
+            blocked: 0,
+          }
+        );
+      }
+    } catch (error) {
+      console.error("Error fetching stats:", error);
     }
   };
 
   useEffect(() => {
+    fetchAdminsAndStats(page);
+  }, [page]);
+
+  useEffect(() => {
+    if (otpResendCooldown > 0) {
+      const timer = setTimeout(() => setOtpResendCooldown((c) => c - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [otpResendCooldown]);
+
+  useEffect(() => {
+    if (isFirstSearchMount.current) {
+      isFirstSearchMount.current = false;
+      return;
+    }
     if (!search.trim()) {
       fetchAdmins();
       return;
     }
 
     const delay = setTimeout(() => {
-      adminApi.searchAdmins(search)
-        .then(res => {
+      adminApi
+        .searchAdmins(search)
+        .then((res) => {
           if (res.data.success) {
             setAdmins(res.data.results || []);
             setTotalPages(1);
@@ -180,55 +246,72 @@ const AdminListPage = () => {
           }
         })
         .catch(() => toast.error("Search failed"));
-    }, 40); // debounce
+    }, 150);
 
     return () => clearTimeout(delay);
   }, [search]);
 
-  // Toggle admin active/deactivated status
   const handleToggleAdminStatus = async (adminId, shouldBlock) => {
     if (!isSuperAdmin) {
-      toastify.error("Access denied. Only Super Admin can change admin status.");
+      toastify.error(
+        "Access denied. Only Super Admin can change admin status."
+      );
       return;
     }
 
-    const target = admins.find(a => a._id === adminId);
+    const target = admins.find((a) => a._id === adminId);
     if (isSelfAdmin(target)) {
-      toastify.error("Super Admin cannot deactivate or block their own account.");
+      toastify.error(
+        "Super Admin cannot deactivate or block their own account."
+      );
       return;
     }
 
-    const actionText = shouldBlock ? "deactivate / block" : "activate / unblock";
+    const actionText = shouldBlock
+      ? "deactivate / block"
+      : "activate / unblock";
     const result = await Swal.fire({
       title: `Confirm ${shouldBlock ? "Deactivation" : "Activation"}`,
-      text: `Are you sure you want to ${actionText} admin account "${target?.username || target?.email}"?`,
+      text: `Are you sure you want to ${actionText} admin account "${
+        target?.username || target?.email
+      }"?`,
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: shouldBlock ? "#ef4444" : "#10b981",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: shouldBlock ? "Yes, Deactivate" : "Yes, Activate",
+      confirmButtonColor: shouldBlock ? "#dc2626" : "#059669",
+      cancelButtonColor: "#525252",
+      confirmButtonText: shouldBlock ? "Yes, deactivate" : "Yes, activate",
       cancelButtonText: "Cancel",
     });
 
     if (!result.isConfirmed) return;
 
-    try { 
-      if (shouldBlock) await adminApi.blockAdmin(adminId); 
-      else await adminApi.unblockAdmin(adminId); 
-      setAdmins(prev => prev.map(a => a._id === adminId ? { ...a, isBlocked: shouldBlock } : a)); 
-      toastify.success(shouldBlock ? "Admin deactivated/blocked successfully" : "Admin activated/unblocked successfully"); 
-      fetchStats(); 
-    } 
-    catch (error) { 
-      toastify.error(error.response?.data?.message || "Failed to update status"); 
-      fetchAdmins(); 
+    try {
+      if (shouldBlock) await adminApi.blockAdmin(adminId);
+      else await adminApi.unblockAdmin(adminId);
+      setAdmins((prev) =>
+        prev.map((a) =>
+          a._id === adminId ? { ...a, isBlocked: shouldBlock } : a
+        )
+      );
+      toastify.success(
+        shouldBlock
+          ? "Admin deactivated/blocked successfully"
+          : "Admin activated/unblocked successfully"
+      );
+      fetchStats();
+    } catch (error) {
+      toastify.error(
+        error.response?.data?.message || "Failed to update status"
+      );
+      fetchAdmins();
     }
   };
 
-  // Open 2FA Delete Modal
   const openDeleteModal = (targetAdmin) => {
     if (!isSuperAdmin) {
-      toast.error("Access denied. Only Super Admin can delete admin accounts.");
+      toast.error(
+        "Access denied. Only Super Admin can delete admin accounts."
+      );
       return;
     }
     if (isSelfAdmin(targetAdmin)) {
@@ -255,7 +338,6 @@ const AdminListPage = () => {
     setDeleteLoading(false);
   };
 
-  // Step 1: Request 2FA OTP for deletion
   const handleRequestDeleteOtp = async () => {
     if (!superAdminPassword.trim()) {
       return toast.error("Please enter your Super Admin password");
@@ -269,20 +351,22 @@ const AdminListPage = () => {
       });
 
       if (res.data?.success) {
-        toast.success(res.data.message || "2FA OTP sent to your email!");
+        toast.success(res.data.message || "2FA OTP sent to your email");
         setDeleteStep(2);
         setOtpResendCooldown(60);
       } else {
         toast.error(res.data?.message || "Failed to request deletion OTP");
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Authentication failed. Check your password.");
+      toast.error(
+        err.response?.data?.message ||
+          "Authentication failed. Check your password."
+      );
     } finally {
       setDeleteLoading(false);
     }
   };
 
-  // Step 2: Confirm 2FA OTP & permanently delete admin
   const handleConfirmDelete2FA = async () => {
     const otpValue = deleteOtp.join("").trim();
     if (otpValue.length !== 6) {
@@ -299,30 +383,41 @@ const AdminListPage = () => {
 
       if (res.data?.success) {
         Swal.fire({
-          title: "Admin Deleted!",
-          text: `Admin account "${deleteTargetAdmin?.username || deleteTargetAdmin?.email}" has been permanently deleted with 2FA verification.`,
+          title: "Admin deleted",
+          text: `Admin account "${
+            deleteTargetAdmin?.username || deleteTargetAdmin?.email
+          }" has been permanently deleted with 2FA verification.`,
           icon: "success",
-          confirmButtonColor: "#10b981",
+          confirmButtonColor: "#059669",
         });
-        toastify.success(res.data.message || "Admin deleted permanently!");
-        setAdmins(prev => prev.filter(a => a._id !== deleteTargetAdmin._id));
-        if (selectedAdmin?._id === deleteTargetAdmin._id) setSelectedAdmin(null);
+        toastify.success(res.data.message || "Admin deleted permanently");
+        setAdmins((prev) =>
+          prev.filter((a) => a._id !== deleteTargetAdmin._id)
+        );
+        if (selectedAdmin?._id === deleteTargetAdmin._id)
+          setSelectedAdmin(null);
         closeDeleteModal();
         fetchStats();
       } else {
         toastify.error(res.data?.message || "Failed to delete admin");
       }
     } catch (err) {
-      toastify.error(err.response?.data?.message || "Incorrect OTP or operation failed");
+      toastify.error(
+        err.response?.data?.message || "Incorrect OTP or operation failed"
+      );
     } finally {
       setDeleteLoading(false);
     }
   };
 
-  // Add Admin Handler (Super Admin)
   const handleAddAdminSubmit = async (e) => {
     e.preventDefault();
-    if (!addAdminData.username || !addAdminData.email || !addAdminData.phone || !addAdminData.password) {
+    if (
+      !addAdminData.username ||
+      !addAdminData.email ||
+      !addAdminData.phone ||
+      !addAdminData.password
+    ) {
       return toastify.error("Please fill in all required fields");
     }
     if (addAdminData.phone.length !== 11) {
@@ -333,10 +428,14 @@ const AdminListPage = () => {
       const res = await adminApi.register(addAdminData);
       if (res.data?.success) {
         Swal.fire({
-          title: "Admin Registered!",
-          html: `Admin account <b>${addAdminData.username}</b> (${addAdminData.email}) was created successfully.<br/><br/><span class="text-sm text-gray-500">Security verification link has been sent to Super Admin email (${res.data.superAdminEmail || "your inbox"}).</span>`,
+          title: "Admin registered",
+          html: `Admin account <b>${addAdminData.username}</b> (${
+            addAdminData.email
+          }) was created successfully.<br/><br/><span class="text-sm text-gray-500">Security verification link has been sent to Super Admin email (${
+            res.data.superAdminEmail || "your inbox"
+          }).</span>`,
           icon: "success",
-          confirmButtonColor: "#10b981",
+          confirmButtonColor: "#059669",
         });
         setAddAdminData({ username: "", email: "", phone: "", password: "" });
         setAddAdminModalOpen(false);
@@ -352,7 +451,6 @@ const AdminListPage = () => {
     }
   };
 
-  // OTP Input event handlers
   const handleDeleteOtpChange = (index, value) => {
     if (value.length > 1) value = value.slice(-1);
     const newOtp = [...deleteOtp];
@@ -384,227 +482,266 @@ const AdminListPage = () => {
   };
 
   const statsData = [
-    { label: "Total", value: stats.total },
+    { label: "Total admins", value: stats.total },
     { label: "Verified", value: stats.verified },
     { label: "Online", value: stats.loggedIn },
     { label: "Blocked", value: stats.blocked },
-    { label: "Page", value: `${page}/${totalPages}`, infoOnly: true },
+    { label: "Page", value: `${page}/${totalPages}` },
   ];
 
   return (
-    <section className="mx-auto mt-6 px-4">
-      <motion.div 
-        initial={{ opacity: 0, y: 20 }} 
-        animate={{ opacity: 1, y: 0 }} 
-        className="mb-6 rounded-2xl bg-emerald-500 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Shield className="h-7 w-7" />
-            <div>
-              <h1 className="text-2xl font-semibold">Admins</h1>
-              <p className="text-emerald-100 text-xs mt-0.5">
-                {isSuperAdmin ? "Super Admin Access — Full control over admin accounts" : "Admin View — View-only access"}
-              </p>
-            </div>
-          </div>
-          <form className="relative w-full sm:w-72" onSubmit={(e) => e.preventDefault()}>
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input 
-              type="text" 
-              value={search} 
-              onChange={(e) => setSearch(e.target.value)} 
-              placeholder="Search admin..." 
-              className="w-full rounded-lg bg-white/90 pl-9 pr-10 py-2 text-gray-800 focus:outline-none focus:ring-2 focus:ring-white text-sm" 
-            />
-            {search && (
-              <button 
-                type="button" 
-                onClick={() => { setSearch(""); fetchAdmins(); }} 
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm font-medium"
-              >
-                clear
-              </button>
-            )}
-          </form>
-          <div className="flex items-center gap-2">
-            <button 
-              onClick={() => { fetchAdmins(); fetchStats(); }} 
-              className="flex items-center gap-1.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 px-3.5 py-2 rounded-lg transition font-medium text-sm"
+    <PageContainer>
+      <PageHeader
+        title="Admins"
+        subtitle={
+          isSuperAdmin
+            ? "Super Admin access — full control over administrator accounts"
+            : "Admin directory — view-only access"
+        }
+        syncing={loading}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => fetchAdminsAndStats(page)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
             >
-              <RefreshCcw size={16} />
+              <RefreshCcw className="w-4 h-4 text-[#525252] dark:text-[#a1a1a6]" strokeWidth={1.5} />
               <span>Refresh</span>
             </button>
             {isSuperAdmin && (
-              <button 
+              <button
+                type="button"
                 onClick={() => setAddAdminModalOpen(true)}
-                className="flex items-center gap-1.5 bg-white hover:bg-emerald-50 text-emerald-800 px-3.5 py-2 rounded-lg transition font-medium text-sm shadow-sm"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium hover:opacity-90 transition-opacity duration-150"
               >
-                <UserPlus size={16} />
-                <span>Add Admin</span>
+                <UserPlus className="w-4 h-4" strokeWidth={1.5} />
+                <span>Add admin</span>
               </button>
             )}
-          </div>
-        </div>
-      </motion.div>
+          </>
+        }
+      />
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 mb-6">
-        {statsData.map(({ label, value, infoOnly }) => (
-          <div key={label} className={`rounded-xl transition transform hover:scale-[1.02] ${infoOnly ? "" : ""}`}>
-            <StatCard title={label} value={value} />
-          </div>
+      {/* Search bar */}
+      <div className="mb-6">
+        <form
+          className="relative w-full sm:max-w-sm"
+          onSubmit={(e) => e.preventDefault()}
+        >
+          <Search
+            className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#737373] dark:text-[#85858b]"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search admin by name or email..."
+            className="w-full rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] pl-9 pr-14 py-2 text-[13px] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981]"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearch("");
+                fetchAdmins();
+              }}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed]"
+            >
+              Clear
+            </button>
+          )}
+        </form>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 mb-6">
+        {statsData.map(({ label, value }) => (
+          <StatCard key={label} title={label} value={value} />
         ))}
       </div>
 
-      <div className="overflow-x-auto rounded-xl shadow-sm border border-gray-200 bg-white">
-        {loading ? (
-          <div className="flex justify-center items-center py-12">
-            <Loader2 className="w-7 h-7 animate-spin text-emerald-600" />
-          </div>
-        ) : (
-          <table className="min-w-full text-sm text-gray-700">
-            <thead className="bg-gray-50 text-gray-600 uppercase text-xs tracking-wider border-b border-gray-200">
+      {/* Table */}
+      <div className="overflow-x-auto rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b]">
+        <table className="min-w-full text-[13px] text-[#171717] dark:text-[#ededed]">
+          <thead className="bg-[#f4f4f5] dark:bg-[#232325] text-[#525252] dark:text-[#a1a1a6] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
+            <tr>
+              <th className="px-4 py-3 text-left font-medium">#</th>
+              <th className="px-4 py-3 text-left font-medium">Name</th>
+              <th className="px-4 py-3 text-left font-medium">Email</th>
+              <th className="px-4 py-3 text-left font-medium">Phone</th>
+              <th className="px-4 py-3 text-left font-medium">Role</th>
+              <th className="px-4 py-3 text-left font-medium">Verified</th>
+              <th className="px-4 py-3 text-left font-medium">Status</th>
+              <th className="px-4 py-3 text-left font-medium">Online</th>
+              <th className="px-4 py-3 text-left font-medium">Registered</th>
+              <th className="px-4 py-3 text-right font-medium">Actions</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-neutral-900/[0.06] dark:divide-white/[0.06]">
+            {loading && admins.length === 0 ? (
               <tr>
-                <th className="px-4 py-3 text-left">#</th>
-                <th className="px-4 py-3 text-left">Name</th>
-                <th className="px-4 py-3 text-left">Email</th>
-                <th className="px-4 py-3 text-left">Phone</th>
-                <th className="px-4 py-3 text-left">Role</th>
-                <th className="px-4 py-3 text-left">Verified</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-left">Online</th>
-                <th className="px-4 py-3 text-left">Registered</th>
-                <th className="px-4 py-3 text-center">Actions</th>
+                <td
+                  colSpan="10"
+                  className="text-center py-12 text-[#737373] dark:text-[#85858b]"
+                >
+                  <Loader2
+                    className="w-5 h-5 animate-spin mx-auto mb-2 text-[#059669] dark:text-[#10b981]"
+                    strokeWidth={1.5}
+                  />
+                  <span>Loading administrators...</span>
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {admins.length === 0 ? (
-                <tr>
-                  <td colSpan="10" className="text-center py-10 text-gray-500">No admins found.</td>
-                </tr>
-              ) : (
-                admins.map((admin, index) => {
-                  const isSelf = isSelfAdmin(admin);
-                  return (
-                    <tr key={admin._id} className="hover:bg-emerald-50/50 transition-colors">
-                      <td className="px-4 py-3 font-medium text-gray-500">{(page - 1) * limit + index + 1}</td>
-                      <td className="px-4 py-3 font-semibold text-gray-900 flex items-center gap-1.5">
-                        {admin.username || "—"}
+            ) : admins.length === 0 ? (
+              <tr>
+                <td
+                  colSpan="10"
+                  className="text-center py-12 text-[#737373] dark:text-[#85858b]"
+                >
+                  No admins found.
+                </td>
+              </tr>
+            ) : (
+              admins.map((admin, index) => {
+                const isSelf = isSelfAdmin(admin);
+                return (
+                  <tr
+                    key={admin._id}
+                    className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325]/60 transition-colors duration-150"
+                  >
+                    <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                      {(page - 1) * limit + index + 1}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-[#171717] dark:text-[#ededed]">
+                      <div className="flex items-center gap-2">
+                        <span>{admin.username || "—"}</span>
                         {isSelf && (
-                          <span className="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">
+                          <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-[6px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#f4f4f5] dark:bg-[#232325] text-[#059669] dark:text-[#10b981]">
                             You
                           </span>
                         )}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600">{admin.email}</td>
-                      <td className="px-4 py-3 text-gray-600">{admin.phone || "—"}</td>
-                      
-                      {/* Role Column */}
-                      <td className="px-4 py-3">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full border shadow-sm ${
-                          admin.role === 'super_admin'
-                            ? 'bg-amber-50 text-amber-700 border-amber-200'
-                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        }`}>
-                          {admin.role === 'super_admin' ? (
-                            <>
-                              <Crown className="w-3.5 h-3.5 text-amber-500" />
-                              Super Admin
-                            </>
-                          ) : (
-                            <>
-                              <Shield className="w-3.5 h-3.5 text-emerald-600" />
-                              Admin
-                            </>
-                          )}
-                        </span>
-                      </td>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-[#525252] dark:text-[#a1a1a6]">
+                      {admin.email}
+                    </td>
+                    <td className="px-4 py-3 font-mono tabular-nums text-[#525252] dark:text-[#a1a1a6]">
+                      {admin.phone || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center gap-1.5 text-[12px] text-[#525252] dark:text-[#a1a1a6]">
+                        {admin.role === "super_admin" ? (
+                          <>
+                            <Crown
+                              className="w-3.5 h-3.5 text-[#d97706] dark:text-[#f59e0b]"
+                              strokeWidth={1.5}
+                            />
+                            <span>Super Admin</span>
+                          </>
+                        ) : (
+                          <>
+                            <Shield
+                              className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
+                              strokeWidth={1.5}
+                            />
+                            <span>Admin</span>
+                          </>
+                        )}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusDot
+                        tone={admin.isVerified ? "success" : "warning"}
+                        label={admin.isVerified ? "Yes" : "No"}
+                      />
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusDot
+                        tone={admin.isBlocked ? "danger" : "success"}
+                        label={admin.isBlocked ? "Blocked" : "Active"}
+                      />
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusDot
+                        tone={admin.isLoggedIn ? "info" : "neutral"}
+                        label={admin.isLoggedIn ? "Online" : "Offline"}
+                      />
+                    </td>
+                    <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                      {new Date(admin.createdAt).toLocaleDateString()}
+                    </td>
+                    <td
+                      className="px-4 py-3 text-right"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-end gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedAdmin(admin)}
+                          className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
+                          title="View details"
+                        >
+                          <Eye className="w-4 h-4" strokeWidth={1.5} />
+                        </button>
 
-                      <td className="px-4 py-3">
-                        <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${admin.isVerified ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}`}>
-                          {admin.isVerified ? "Yes" : "No"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${admin.isBlocked ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}>
-                          {admin.isBlocked ? "Blocked" : "Active"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className={`px-2.5 py-0.5 text-xs font-semibold rounded-full ${admin.isLoggedIn ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
-                          {admin.isLoggedIn ? "Online" : "Offline"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-gray-500">{new Date(admin.createdAt).toLocaleDateString()}</td>
-
-                      {/* Actions Column */}
-                      <td className="px-4 py-3 text-center" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center justify-center gap-2">
-                          {/* View details button (for everyone) */}
-                          <button 
-                            onClick={() => setSelectedAdmin(admin)} 
-                            className="p-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg transition"
-                            title="View Details"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-
-                          {/* Super Admin Actions Only */}
-                          {isSuperAdmin && (
-                            <>
-                              {isSelf ? (
-                                <span 
-                                  className="px-2 py-0.5 text-[11px] font-medium text-emerald-700 bg-emerald-50 rounded border border-emerald-200 select-none"
-                                  title="Logged-in Super Admin account cannot be deactivated or deleted"
+                        {isSuperAdmin && (
+                          <>
+                            {isSelf ? (
+                              <span
+                                className="px-2 py-0.5 font-mono text-[11px] text-[#059669] dark:text-[#10b981] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[6px] select-none"
+                                title="Logged-in Super Admin account cannot be deactivated or deleted"
+                              >
+                                Self
+                              </span>
+                            ) : (
+                              <>
+                                <ToggleSwitch
+                                  isBlocked={admin.isBlocked}
+                                  adminId={admin._id}
+                                  onToggle={handleToggleAdminStatus}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => openDeleteModal(admin)}
+                                  className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#dc2626] dark:text-[#e5484d] hover:bg-[#dc2626]/10 transition-colors duration-150"
+                                  title="Delete admin (requires 2FA OTP)"
                                 >
-                                  Self
-                                </span>
-                              ) : (
-                                <>
-                                  {/* Deactivate/Block Toggle */}
-                                  <ToggleSwitch 
-                                    isBlocked={admin.isBlocked} 
-                                    adminId={admin._id} 
-                                    onToggle={handleToggleAdminStatus} 
-                                  />
-
-                                  {/* Delete Admin Button (with 2FA) */}
-                                  <button
-                                    onClick={() => openDeleteModal(admin)}
-                                    className="p-1.5 bg-red-50 text-red-600 hover:bg-red-100 rounded-lg transition"
-                                    title="Delete Admin (Requires 2FA OTP)"
-                                  >
-                                    <Trash2 className="w-4 h-4" />
-                                  </button>
-                                </>
-                              )}
-                            </>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        )}
+                                  <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                                </button>
+                              </>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+        </table>
       </div>
 
-      <div className="mt-6 flex justify-between items-center text-sm text-gray-600">
-        <p>Page {page} of {totalPages}</p>
+      {/* Pagination */}
+      <div className="mt-6 flex justify-between items-center text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+        <p className="font-mono tabular-nums">
+          Page {page} of {totalPages}
+        </p>
         <div className="flex gap-2">
-          <button 
-            onClick={() => setPage(p => Math.max(p - 1, 1))} 
-            disabled={page === 1} 
-            className="px-3.5 py-1.5 border rounded-lg hover:bg-gray-50 disabled:opacity-40 transition font-medium text-sm"
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(p - 1, 1))}
+            disabled={page === 1}
+            className="px-3.5 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors duration-150 font-medium"
           >
             Prev
           </button>
-          <button 
-            onClick={() => setPage(p => Math.min(p + 1, totalPages))} 
-            disabled={page === totalPages} 
-            className="px-3.5 py-1.5 border rounded-lg hover:bg-gray-50 disabled:opacity-40 transition font-medium text-sm"
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+            disabled={page === totalPages}
+            className="px-3.5 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors duration-150 font-medium"
           >
             Next
           </button>
@@ -612,148 +749,208 @@ const AdminListPage = () => {
       </div>
 
       {/* Admin Details Modal */}
-      <Modal 
-        isOpen={!!selectedAdmin} 
-        onClose={() => setSelectedAdmin(null)} 
-        title="Admin Profile Details" 
-        size="md"
+      <ModalShell
+        isOpen={!!selectedAdmin}
+        onClose={() => setSelectedAdmin(null)}
+        title="Admin profile details"
+        maxWidth="max-w-lg"
       >
         {selectedAdmin && (
           <div className="space-y-4">
-            <div className="flex items-center gap-4 bg-gray-50 p-4 rounded-xl border border-gray-100">
-              <div className={`w-14 h-14 rounded-full flex items-center justify-center ${
-                selectedAdmin.role === 'super_admin' ? 'bg-amber-100 text-amber-600' : 'bg-emerald-100 text-emerald-600'
-              }`}>
-                {selectedAdmin.role === 'super_admin' ? <Crown className="w-7 h-7" /> : <Shield className="w-7 h-7" />}
+            <div className="flex items-center gap-4 p-4 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+              <div className="w-12 h-12 rounded-[10px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] flex items-center justify-center">
+                {selectedAdmin.role === "super_admin" ? (
+                  <Crown
+                    className="w-5 h-5 text-[#d97706] dark:text-[#f59e0b]"
+                    strokeWidth={1.5}
+                  />
+                ) : (
+                  <Shield
+                    className="w-5 h-5 text-[#059669] dark:text-[#10b981]"
+                    strokeWidth={1.5}
+                  />
+                )}
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
-                  {selectedAdmin.username}
+                <h3 className="text-[16px] font-medium text-[#171717] dark:text-[#ededed] flex items-center gap-2">
+                  <span>{selectedAdmin.username}</span>
                   {isSelfAdmin(selectedAdmin) && (
-                    <span className="text-xs bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full font-medium">
+                    <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-[6px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#059669] dark:text-[#10b981]">
                       You
                     </span>
                   )}
                 </h3>
-                <p className="text-gray-500 text-sm">{selectedAdmin.email}</p>
+                <p className="text-[13px] text-[#737373] dark:text-[#85858b]">
+                  {selectedAdmin.email}
+                </p>
               </div>
             </div>
-            
+
             <div className="grid grid-cols-2 gap-3">
-              <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-xs text-gray-500">Role</p>
-                <span className={`inline-flex items-center gap-1 mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full ${
-                  selectedAdmin.role === 'super_admin' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'
-                }`}>
-                  {selectedAdmin.role === 'super_admin' ? 'Super Admin' : 'Admin'}
-                </span>
+              <div className="p-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                  Role
+                </p>
+                <p className="text-[13px] font-medium text-[#171717] dark:text-[#ededed] mt-1">
+                  {selectedAdmin.role === "super_admin"
+                    ? "Super Admin"
+                    : "Admin"}
+                </p>
               </div>
-              <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-xs text-gray-500">Phone</p>
-                <p className="font-medium text-sm text-gray-800 mt-1">{selectedAdmin.phone || "—"}</p>
+              <div className="p-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                  Phone
+                </p>
+                <p className="font-mono tabular-nums text-[13px] text-[#171717] dark:text-[#ededed] mt-1">
+                  {selectedAdmin.phone || "—"}
+                </p>
               </div>
-              <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-xs text-gray-500">Status</p>
-                <span className={`inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full ${selectedAdmin.isBlocked ? "bg-red-100 text-red-700" : "bg-green-100 text-green-700"}`}>
-                  {selectedAdmin.isBlocked ? "Blocked" : "Active"}
-                </span>
+              <div className="p-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                  Status
+                </p>
+                <div className="mt-1">
+                  <StatusDot
+                    tone={selectedAdmin.isBlocked ? "danger" : "success"}
+                    label={selectedAdmin.isBlocked ? "Blocked" : "Active"}
+                  />
+                </div>
               </div>
-              <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-xs text-gray-500">Verified</p>
-                <span className={`inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full ${selectedAdmin.isVerified ? "bg-green-100 text-green-700" : "bg-yellow-100 text-yellow-700"}`}>
-                  {selectedAdmin.isVerified ? "Yes" : "No"}
-                </span>
+              <div className="p-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                  Verified
+                </p>
+                <div className="mt-1">
+                  <StatusDot
+                    tone={selectedAdmin.isVerified ? "success" : "warning"}
+                    label={selectedAdmin.isVerified ? "Yes" : "No"}
+                  />
+                </div>
               </div>
-              <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-xs text-gray-500">Online Session</p>
-                <span className={`inline-block mt-1 px-2.5 py-0.5 text-xs font-semibold rounded-full ${selectedAdmin.isLoggedIn ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
-                  {selectedAdmin.isLoggedIn ? "Yes" : "No"}
-                </span>
+              <div className="p-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                  Online session
+                </p>
+                <div className="mt-1">
+                  <StatusDot
+                    tone={selectedAdmin.isLoggedIn ? "info" : "neutral"}
+                    label={selectedAdmin.isLoggedIn ? "Yes" : "No"}
+                  />
+                </div>
               </div>
-              <div className="p-3 bg-gray-50 rounded-lg border border-gray-100">
-                <p className="text-xs text-gray-500">Registered On</p>
-                <p className="font-medium text-xs text-gray-800 mt-1">{new Date(selectedAdmin.createdAt).toLocaleString()}</p>
+              <div className="p-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                  Registered on
+                </p>
+                <p className="font-mono tabular-nums text-[12px] text-[#171717] dark:text-[#ededed] mt-1">
+                  {new Date(selectedAdmin.createdAt).toLocaleString()}
+                </p>
               </div>
             </div>
-            
-            <div className="flex items-center gap-3 pt-3 border-t">
-              {/* Only Super Admin can deactivate or delete other admins */}
+
+            <div className="flex items-center gap-2 pt-3 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
               {isSuperAdmin && !isSelfAdmin(selectedAdmin) && (
                 <>
-                  <button 
-                    onClick={() => { 
-                      handleToggleAdminStatus(selectedAdmin._id, !selectedAdmin.isBlocked); 
-                      setSelectedAdmin(prev => prev ? { ...prev, isBlocked: !prev.isBlocked } : null);
-                    }} 
-                    className={`flex-1 py-2.5 rounded-lg font-medium text-sm transition ${
-                      selectedAdmin.isBlocked ? "bg-green-100 text-green-700 hover:bg-green-200" : "bg-amber-100 text-amber-700 hover:bg-amber-200"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleToggleAdminStatus(
+                        selectedAdmin._id,
+                        !selectedAdmin.isBlocked
+                      );
+                      setSelectedAdmin((prev) =>
+                        prev ? { ...prev, isBlocked: !prev.isBlocked } : null
+                      );
+                    }}
+                    className={`flex-1 py-2 rounded-[8px] font-medium text-[13px] border transition-colors duration-150 ${
+                      selectedAdmin.isBlocked
+                        ? "border-[#059669]/30 text-[#059669] dark:text-[#10b981] hover:bg-[#059669]/10"
+                        : "border-[#d97706]/30 text-[#d97706] dark:text-[#f59e0b] hover:bg-[#d97706]/10"
                     }`}
                   >
-                    {selectedAdmin.isBlocked ? "Unblock Admin" : "Deactivate Admin"}
+                    {selectedAdmin.isBlocked
+                      ? "Unblock admin"
+                      : "Deactivate admin"}
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       const target = selectedAdmin;
                       setSelectedAdmin(null);
                       openDeleteModal(target);
                     }}
-                    className="px-4 py-2.5 bg-red-100 text-red-700 hover:bg-red-200 rounded-lg font-medium text-sm transition flex items-center gap-1.5"
+                    className="px-4 py-2 rounded-[8px] border border-[#dc2626]/30 text-[#dc2626] dark:text-[#e5484d] hover:bg-[#dc2626]/10 font-medium text-[13px] transition-colors duration-150 inline-flex items-center gap-1.5"
                   >
-                    <Trash2 className="w-4 h-4" />
-                    Delete
+                    <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                    <span>Delete</span>
                   </button>
                 </>
               )}
 
               {isSelfAdmin(selectedAdmin) && (
-                <div className="flex-1 text-center py-2 text-xs text-gray-500 bg-gray-50 rounded-lg font-medium border border-gray-100">
-                  This is your logged-in Super Admin account (Protected)
+                <div className="flex-1 text-center py-2 text-[12px] text-[#737373] dark:text-[#85858b] bg-[#fafafa] dark:bg-[#141415] rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08]">
+                  Protected logged-in Super Admin account
                 </div>
               )}
 
-              <button 
-                onClick={() => setSelectedAdmin(null)} 
-                className={`${!isSuperAdmin || isSelfAdmin(selectedAdmin) ? "flex-1" : "px-5"} py-2.5 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded-lg font-medium text-sm transition`}
+              <button
+                type="button"
+                onClick={() => setSelectedAdmin(null)}
+                className={`${
+                  !isSuperAdmin || isSelfAdmin(selectedAdmin)
+                    ? "flex-1"
+                    : "px-4"
+                } py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-[#171717] dark:text-[#ededed] font-medium text-[13px] transition-colors duration-150`}
               >
                 Close
               </button>
             </div>
           </div>
         )}
-      </Modal>
+      </ModalShell>
 
-      {/* Super Admin 2FA Delete Admin Modal */}
-      <Modal
+      {/* Super Admin 2FA Delete Admin Modal (1-field per step) */}
+      <ModalShell
         isOpen={deleteModalOpen}
         onClose={closeDeleteModal}
-        title="Delete Admin (2-Step Verification)"
-        size="md"
+        title="Delete admin (2-step verification)"
+        maxWidth="max-w-md"
       >
         {deleteTargetAdmin && (
           <div className="space-y-5">
-            {/* Warning Info */}
-            <div className="p-4 bg-red-50 border border-red-200 rounded-xl flex items-start gap-3">
-              <div className="p-2 bg-red-100 rounded-lg text-red-600 mt-0.5">
-                <AlertTriangle className="w-5 h-5" />
-              </div>
-              <div className="text-sm">
-                <p className="font-semibold text-red-900">Permanent Action Warning</p>
-                <p className="text-red-700 mt-0.5 leading-relaxed">
-                  You are about to permanently delete admin account <span className="font-bold">{deleteTargetAdmin.username}</span> ({deleteTargetAdmin.email}).
-                  All administrative access for this user will be revoked immediately.
+            <div className="p-4 rounded-[12px] border border-[#dc2626]/30 bg-[#dc2626]/[0.05] flex items-start gap-3">
+              <AlertTriangle
+                className="w-4 h-4 text-[#dc2626] dark:text-[#e5484d] shrink-0 mt-0.5"
+                strokeWidth={1.5}
+              />
+              <div className="text-[13px]">
+                <p className="font-medium text-[#dc2626] dark:text-[#e5484d]">
+                  Permanent action warning
+                </p>
+                <p className="text-[#525252] dark:text-[#a1a1a6] mt-1 leading-relaxed">
+                  You are about to permanently delete admin account{" "}
+                  <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                    {deleteTargetAdmin.username}
+                  </span>{" "}
+                  ({deleteTargetAdmin.email}). All administrative access will be
+                  revoked immediately.
                 </p>
               </div>
             </div>
 
             {deleteStep === 1 ? (
               <div className="space-y-4">
-                <div className="text-sm text-gray-600">
-                  <span className="font-medium text-gray-800">Step 1 of 2:</span> Enter your Super Admin password to verify your credentials and send a security 2FA OTP to your email.
-                </div>
+                <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+                  <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                    Step 1 of 2:
+                  </span>{" "}
+                  Enter your Super Admin password to send a 2FA OTP to your
+                  email.
+                </p>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                    Super Admin Password
+                  <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                    Super Admin password
                   </label>
                   <div className="relative">
                     <input
@@ -761,42 +958,52 @@ const AdminListPage = () => {
                       value={superAdminPassword}
                       onChange={(e) => setSuperAdminPassword(e.target.value)}
                       placeholder="Enter your Super Admin password"
-                      className="w-full px-3.5 py-2.5 pr-10 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 text-sm"
+                      className="w-full px-3.5 py-2 pr-10 border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141415] text-[#171717] dark:text-[#ededed] rounded-[8px] focus:outline-none focus:border-[#dc2626] text-[13px]"
                       onKeyDown={(e) => {
-                        if (e.key === "Enter" && superAdminPassword) handleRequestDeleteOtp();
+                        if (e.key === "Enter" && superAdminPassword)
+                          handleRequestDeleteOtp();
                       }}
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737373] dark:text-[#85858b] hover:text-[#171717] dark:hover:text-[#ededed]"
                     >
-                      {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" strokeWidth={1.5} />
+                      ) : (
+                        <Eye className="w-4 h-4" strokeWidth={1.5} />
+                      )}
                     </button>
                   </div>
                 </div>
 
-                <div className="flex gap-3 pt-2">
+                <div className="flex gap-2 pt-2">
                   <button
+                    type="button"
                     onClick={closeDeleteModal}
                     disabled={deleteLoading}
-                    className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-sm transition"
+                    className="flex-1 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-[#171717] dark:text-[#ededed] font-medium text-[13px] transition-colors duration-150"
                   >
                     Cancel
                   </button>
                   <button
+                    type="button"
                     onClick={handleRequestDeleteOtp}
                     disabled={deleteLoading || !superAdminPassword.trim()}
-                    className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+                    className="flex-1 py-2 rounded-[8px] bg-[#dc2626] hover:bg-[#b91c1c] text-white font-medium text-[13px] transition-colors duration-150 inline-flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {deleteLoading ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2
+                          className="w-4 h-4 animate-spin"
+                          strokeWidth={1.5}
+                        />
                         <span>Verifying...</span>
                       </>
                     ) : (
                       <>
-                        <KeyRound className="w-4 h-4" />
+                        <KeyRound className="w-4 h-4" strokeWidth={1.5} />
                         <span>Send 2FA OTP</span>
                       </>
                     )}
@@ -805,9 +1012,13 @@ const AdminListPage = () => {
               </div>
             ) : (
               <div className="space-y-4">
-                <div className="text-sm text-gray-600">
-                  <span className="font-medium text-gray-800">Step 2 of 2:</span> Enter the 6-digit OTP sent to your Super Admin email ({currentAdminEmail || "your registered email"}).
-                </div>
+                <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+                  <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                    Step 2 of 2:
+                  </span>{" "}
+                  Enter the 6-digit OTP sent to your Super Admin email (
+                  {currentAdminEmail || "your registered email"}).
+                </p>
 
                 <div className="flex justify-center gap-2 my-4">
                   {deleteOtp.map((digit, index) => (
@@ -817,57 +1028,68 @@ const AdminListPage = () => {
                       type="text"
                       maxLength="1"
                       value={digit}
-                      onChange={(e) => handleDeleteOtpChange(index, e.target.value)}
+                      onChange={(e) =>
+                        handleDeleteOtpChange(index, e.target.value)
+                      }
                       onKeyDown={(e) => handleDeleteOtpKeyDown(index, e)}
                       onPaste={handleDeleteOtpPaste}
-                      className="w-11 h-12 text-center text-xl font-bold border-2 border-gray-300 rounded-lg focus:border-red-500 focus:outline-none transition"
+                      className="w-10 h-11 text-center font-mono text-[18px] font-medium border border-neutral-900/[0.15] dark:border-white/[0.15] bg-white dark:bg-[#141415] text-[#171717] dark:text-[#ededed] rounded-[8px] focus:border-[#dc2626] focus:outline-none"
                     />
                   ))}
                 </div>
 
-                <div className="flex items-center justify-between text-xs text-gray-500">
+                <div className="flex items-center justify-between text-[12px] text-[#737373] dark:text-[#85858b]">
                   <button
                     type="button"
                     onClick={() => setDeleteStep(1)}
-                    className="text-gray-600 hover:underline"
+                    className="hover:underline text-[#525252] dark:text-[#a1a1a6]"
                   >
-                    ← Back to Step 1
+                    Back to step 1
                   </button>
                   {otpResendCooldown > 0 ? (
-                    <span>Resend OTP in {otpResendCooldown}s</span>
+                    <span className="font-mono tabular-nums">
+                      Resend OTP in {otpResendCooldown}s
+                    </span>
                   ) : (
                     <button
                       type="button"
                       onClick={handleRequestDeleteOtp}
-                      className="text-red-600 hover:underline font-medium"
+                      className="text-[#dc2626] dark:text-[#e5484d] hover:underline font-medium"
                     >
                       Resend OTP
                     </button>
                   )}
                 </div>
 
-                <div className="flex gap-3 pt-2">
+                <div className="flex gap-2 pt-2">
                   <button
+                    type="button"
                     onClick={closeDeleteModal}
                     disabled={deleteLoading}
-                    className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-sm transition"
+                    className="flex-1 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-[#171717] dark:text-[#ededed] font-medium text-[13px] transition-colors duration-150"
                   >
                     Cancel
                   </button>
                   <button
+                    type="button"
                     onClick={handleConfirmDelete2FA}
-                    disabled={deleteLoading || deleteOtp.join("").trim().length !== 6}
-                    className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+                    disabled={
+                      deleteLoading || deleteOtp.join("").trim().length !== 6
+                    }
+                    className="flex-1 py-2 rounded-[8px] bg-[#dc2626] hover:bg-[#b91c1c] text-white font-medium text-[13px] transition-colors duration-150 inline-flex items-center justify-center gap-2 disabled:opacity-50"
                   >
                     {deleteLoading ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                        <span>Deleting Admin...</span>
+                        <Loader2
+                          className="w-4 h-4 animate-spin"
+                          strokeWidth={1.5}
+                        />
+                        <span>Deleting...</span>
                       </>
                     ) : (
                       <>
-                        <Trash2 className="w-4 h-4" />
-                        <span>Confirm Permanent Delete</span>
+                        <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                        <span>Confirm delete</span>
                       </>
                     )}
                   </button>
@@ -876,47 +1098,51 @@ const AdminListPage = () => {
             )}
           </div>
         )}
-      </Modal>
+      </ModalShell>
 
-      {/* Add New Admin Modal (Super Admin) */}
-      <Modal
+      {/* Add New Admin Drawer (4 fields -> DrawerShell) */}
+      <DrawerShell
         isOpen={addAdminModalOpen}
         onClose={() => setAddAdminModalOpen(false)}
-        title="Register New Admin"
-        size="md"
+        title="Register new admin"
+        subtitle="Creates a new administrator account requiring Super Admin verification"
       >
         <form onSubmit={handleAddAdminSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
-              Full Name / Username <span className="text-red-500">*</span>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Full name / username <span className="text-[#dc2626]">*</span>
             </label>
             <input
               type="text"
               required
               placeholder="e.g. John Doe"
               value={addAdminData.username}
-              onChange={(e) => setAddAdminData({ ...addAdminData, username: e.target.value })}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              onChange={(e) =>
+                setAddAdminData({ ...addAdminData, username: e.target.value })
+              }
+              className="w-full px-3.5 py-2 border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141415] text-[#171717] dark:text-[#ededed] rounded-[8px] text-[13px] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
-              Email Address <span className="text-red-500">*</span>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Email address <span className="text-[#dc2626]">*</span>
             </label>
             <input
               type="email"
               required
               placeholder="admin@medisynthia.com"
               value={addAdminData.email}
-              onChange={(e) => setAddAdminData({ ...addAdminData, email: e.target.value })}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              onChange={(e) =>
+                setAddAdminData({ ...addAdminData, email: e.target.value })
+              }
+              className="w-full px-3.5 py-2 border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141415] text-[#171717] dark:text-[#ededed] rounded-[8px] text-[13px] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
-              Phone Number (11 digits) <span className="text-red-500">*</span>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Phone number (11 digits) <span className="text-[#dc2626]">*</span>
             </label>
             <input
               type="tel"
@@ -924,57 +1150,68 @@ const AdminListPage = () => {
               maxLength={11}
               placeholder="01XXXXXXXXX"
               value={addAdminData.phone}
-              onChange={(e) => setAddAdminData({ ...addAdminData, phone: e.target.value.replace(/\D/g, "") })}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              onChange={(e) =>
+                setAddAdminData({
+                  ...addAdminData,
+                  phone: e.target.value.replace(/\D/g, ""),
+                })
+              }
+              className="w-full px-3.5 py-2 border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141415] text-[#171717] dark:text-[#ededed] font-mono text-[13px] rounded-[8px] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981]"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
-              Initial Password <span className="text-red-500">*</span>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Initial password <span className="text-[#dc2626]">*</span>
             </label>
             <input
               type="password"
               required
               placeholder="At least 6 characters"
               value={addAdminData.password}
-              onChange={(e) => setAddAdminData({ ...addAdminData, password: e.target.value })}
-              className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              onChange={(e) =>
+                setAddAdminData({ ...addAdminData, password: e.target.value })
+              }
+              className="w-full px-3.5 py-2 border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#141415] text-[#171717] dark:text-[#ededed] rounded-[8px] text-[13px] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981]"
             />
-            <p className="text-[11px] text-gray-400 mt-1">
-              Note: An approval email will be sent to the Super Admin email to activate this new account.
+            <p className="text-[12px] text-[#737373] dark:text-[#85858b] mt-1.5">
+              An approval email will be sent to the Super Admin email to
+              activate this account.
             </p>
           </div>
 
-          <div className="flex gap-3 pt-3">
+          <div className="flex gap-2 pt-3 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
             <button
               type="button"
               onClick={() => setAddAdminModalOpen(false)}
-              className="flex-1 py-2.5 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-sm transition"
+              className="flex-1 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] text-[#171717] dark:text-[#ededed] font-medium text-[13px] transition-colors duration-150"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={addAdminLoading}
-              className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-medium text-sm transition flex items-center justify-center gap-2 disabled:opacity-50"
+              className="flex-1 py-2 rounded-[8px] bg-[#059669] hover:bg-[#047857] text-white font-medium text-[13px] transition-colors duration-150 inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {addAdminLoading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Loader2
+                    className="w-4 h-4 animate-spin"
+                    strokeWidth={1.5}
+                  />
                   <span>Registering...</span>
                 </>
               ) : (
                 <>
-                  <UserPlus className="w-4 h-4" />
-                  <span>Create Admin</span>
+                  <UserPlus className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Create admin</span>
                 </>
               )}
             </button>
           </div>
         </form>
-      </Modal>
-    </section>
+      </DrawerShell>
+    </PageContainer>
   );
 };
 
