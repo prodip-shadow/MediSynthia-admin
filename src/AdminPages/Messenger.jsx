@@ -612,16 +612,24 @@ const Messenger = () => {
 
     newSocket.on("receiveDirectMessage", (message) => {
       const currentSelectedUser = selectedUserRef.current;
-      if (
+      const isViewingSender =
         currentSelectedUser &&
-        message.senderId === currentSelectedUser._id.toString()
-      ) {
+        message.senderId === currentSelectedUser._id.toString();
+
+      if (isViewingSender) {
         setMessages((prev) => {
           if (prev.find((m) => m._id === message._id)) {
             return prev;
           }
           return [...prev, message];
         });
+        // Mark newly arrived message as read in DB while admin is actively viewing this chat
+        adminApi
+          .getChatMessages(message.senderId)
+          .then(() => {
+            window.dispatchEvent(new Event("adminChatRead"));
+          })
+          .catch(() => {});
       }
 
       setUsers((prev) =>
@@ -632,7 +640,7 @@ const Messenger = () => {
                 ...user,
                 lastMessage: message.message || "File attachment",
                 lastMessageTime: new Date(message.timestamp),
-                unreadCount: (user.unreadCount || 0) + 1,
+                unreadCount: isViewingSender ? 0 : (user.unreadCount || 0) + 1,
               };
             }
             return user;
@@ -678,6 +686,11 @@ const Messenger = () => {
 
       if (response.data.success) {
         setMessages(response.data.messages || []);
+        setUsers((prev) =>
+          prev.map((u) =>
+            u._id.toString() === userId.toString() ? { ...u, unreadCount: 0 } : u
+          )
+        );
         window.dispatchEvent(new Event("adminChatRead"));
       } else {
         console.error("Failed to load messages:", response.data.message);

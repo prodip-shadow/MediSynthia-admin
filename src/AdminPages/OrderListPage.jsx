@@ -420,7 +420,7 @@ function OrderListPage() {
                         className="px-4 py-3 text-right"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <div className="relative inline-block w-36">
+                        <div className="relative inline-block w-40">
                           {updatingOrderId === order.orderId && (
                             <Loader2
                               className="absolute right-7 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-[#059669] dark:text-[#10b981] z-10 pointer-events-none"
@@ -433,10 +433,14 @@ function OrderListPage() {
                               handleStatusChange(order.orderId, e.target.value)
                             }
                             disabled={updatingOrderId === order.orderId}
-                            className="appearance-none w-full h-8 pl-2.5 pr-7 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] text-[#171717] dark:text-[#ededed] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#059669] disabled:opacity-50"
+                            className="appearance-none w-full h-9 py-0 pl-3 pr-8 rounded-[8px] bg-white dark:bg-[#141415] border border-neutral-900/[0.14] dark:border-white/[0.14] text-[12.5px] font-medium leading-normal text-[#171717] dark:text-[#ededed] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#059669] disabled:opacity-50"
                           >
                             {statusOptions.map((status) => (
-                              <option key={status} value={status}>
+                              <option
+                                key={status}
+                                value={status}
+                                className="bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed]"
+                              >
                                 {status}
                               </option>
                             ))}

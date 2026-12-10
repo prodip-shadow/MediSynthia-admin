@@ -196,7 +196,11 @@ export default function AdminNavbar() {
     }
     setIsNotifOpen(false);
     if (notif.link) {
-      navigate(notif.link);
+      const normalizedLink =
+        notif.link.startsWith("/admin/order/") && notif.metadata?.orderId
+          ? `/order/${notif.metadata.orderId}`
+          : notif.link;
+      navigate(normalizedLink);
     }
   };
 
