@@ -1,37 +1,15 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
 import { adminApi, API_URL } from "../api/adminApi";
 import {
   ArrowLeft,
-  Building,
   Image as ImageIcon,
-  Loader2,
   Package,
-  Pill,
   RefreshCcw,
   Search,
-  Tag,
 } from "lucide-react";
 import toast from "react-hot-toast";
-
-const statColorMap = {
-  All: "bg-white text-gray-700 hover:bg-gray-50",
-  Available: "bg-white text-emerald-700 hover:bg-emerald-50",
-  Unavailable: "bg-white text-red-700 hover:bg-red-50",
-};
-
-const StatCard = ({ title, value, isActive, onClick }) => (
-  <button
-    onClick={onClick}
-    className={`w-full p-4 rounded-xl shadow-sm flex flex-col items-center transition-all duration-300 transform hover:scale-[1.02]
-      ${isActive ? "ring-2 ring-emerald-500" : ""}
-      ${statColorMap[title] || "bg-white text-gray-700 hover:bg-gray-50"}`}
-  >
-    <p className="text-sm font-medium">{title}</p>
-    <h2 className="text-2xl font-bold mt-1">{value}</h2>
-  </button>
-);
+import { PageContainer, PageHeader, StatusDot } from "../components/AdminUI.jsx";
 
 const normalize = (value) => (value ?? "").toString().toLowerCase();
 
@@ -95,7 +73,8 @@ const ProductFilter = () => {
   const matchesSubCategory = (product, id) => {
     if (!id) return true;
     const subCategory = product.subCategory || product.getSubCategory || product.productSubCategory;
-    const subCategoryIdValue = extractId(subCategory) || (typeof subCategory === "string" ? subCategory : null);
+    const subCategoryIdValue =
+      extractId(subCategory) || (typeof subCategory === "string" ? subCategory : null);
     return subCategoryIdValue === id;
   };
 
@@ -125,20 +104,12 @@ const ProductFilter = () => {
       product.supplier?.name,
     ].filter(Boolean);
 
-    // Try matching by name if supplier name is provided
-    if (supplier) {
-      if (candidates.some((c) => normalize(c) === normalize(supplier))) {
-        return true;
-      }
+    if (supplier && candidates.some((c) => normalize(c) === normalize(supplier))) {
+      return true;
     }
-    
-    // Try matching by ID if supplier ID is provided
-    if (suppId) {
-      if (candidates.some((c) => normalize(c) === normalize(suppId))) {
-        return true;
-      }
+    if (suppId && candidates.some((c) => normalize(c) === normalize(suppId))) {
+      return true;
     }
-    
     return false;
   };
 
@@ -157,39 +128,26 @@ const ProductFilter = () => {
     }
   };
 
-  const getHeaderIcon = () => {
-    switch (filterType) {
-      case "category":
-        return <Tag className="h-8 w-8" />;
-      case "subCategory":
-        return <Tag className="h-8 w-8" />;
-      case "generic":
-        return <Pill className="h-8 w-8" />;
-      case "supplier":
-        return <Building className="h-8 w-8" />;
-      default:
-        return <Package className="h-8 w-8" />;
-    }
-  };
-
   const getHeaderTitle = () => {
     switch (filterType) {
       case "category":
-        return "Category Products";
+        return "Category products";
       case "subCategory":
-        return "Subcategory Products";
+        return "Subcategory products";
       case "generic":
-        return "Generic Products";
+        return "Generic products";
       case "supplier":
-        return "Supplier Products";
+        return "Supplier products";
       default:
-        return "Filtered Products";
+        return "Filtered products";
     }
   };
 
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
+    setLoading(true);
+    const timeoutId = setTimeout(() => setLoading(false), 5000);
+
     try {
-      setLoading(true);
       const limit = 100;
       let page = 1;
       let totalPages = 1;
@@ -218,7 +176,7 @@ const ProductFilter = () => {
         filtered = filtered.filter((product) => matchesGeneric(product, genericId, genericName));
       }
       if (supplierName) {
-        filtered = filtered.filter((product) => matchesSupplier(product, supplierName));
+        filtered = filtered.filter((product) => matchesSupplier(product, supplierName, supplierId));
       }
       if (categoryId) {
         filtered = filtered.filter((product) => matchesCategory(product, categoryId));
@@ -232,13 +190,14 @@ const ProductFilter = () => {
       console.error("Failed to load filtered products", err?.response || err);
       toast.error("Failed to load filtered products");
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
-  };
+  }, [categoryId, subCategoryId, genericId, genericName, supplierName, supplierId]);
 
   useEffect(() => {
     fetchProducts();
-  }, [categoryId, subCategoryId, genericId, genericName, supplierName, supplierId]);
+  }, [fetchProducts]);
 
   const filteredProducts = products.filter((product) => {
     const matchesSearch =
@@ -261,196 +220,209 @@ const ProductFilter = () => {
     return matchesSearch && matchesAvailability;
   });
 
+  const stats = [
+    { label: "All", value: products.length },
+    { label: "Available", value: products.filter((p) => p.isAvailable).length },
+    { label: "Unavailable", value: products.filter((p) => !p.isAvailable).length },
+  ];
+
   return (
-    <section className="mx-auto mt-6 px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-3">
-              {getHeaderIcon()}
-              <div>
-                <h1 className="text-2xl font-semibold">{getHeaderTitle()}</h1>
-                {displayName && (
-                  <p className="text-white/80 text-sm mt-1">{displayName}</p>
-                )}
-              </div>
-            </div>
-            <p className="text-white/80 text-sm mt-2">View filtered products list</p>
-          </div>
+    <PageContainer>
+      <PageHeader
+        title={getHeaderTitle()}
+        subtitle={displayName ? `Filtered by: ${displayName}` : "View filtered products in catalog"}
+        syncing={loading}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => navigate(getBackPath())}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
+            >
+              <ArrowLeft className="w-4 h-4 text-[#737373] dark:text-[#85858b]" strokeWidth={1.5} />
+              Back
+            </button>
+            <button
+              type="button"
+              onClick={fetchProducts}
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
+            >
+              <RefreshCcw className="w-4 h-4 text-[#737373] dark:text-[#85858b]" strokeWidth={1.5} />
+              Refresh
+            </button>
+          </>
+        }
+      />
 
-          <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
-            <form className="relative w-full sm:w-72">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search product..."
-                className="w-full rounded-lg bg-white/90 pl-9 pr-4 py-2 text-sm sm:text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-white"
-              />
-            </form>
-
-            <div className="flex gap-2">
-              <button
-                onClick={() => navigate(getBackPath())}
-                className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
-              >
-                <ArrowLeft size={16} /> Back
-              </button>
-              <button
-                onClick={fetchProducts}
-                className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
-              >
-                <RefreshCcw size={16} /> Refresh
-              </button>
-            </div>
-          </div>
-        </div>
-      </motion.div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {[
-          { label: "All", value: products.length },
-          { label: "Available", value: products.filter((p) => p.isAvailable).length },
-          { label: "Unavailable", value: products.filter((p) => !p.isAvailable).length },
-        ].map(({ label, value }) => (
-          <div
-            key={label}
-            className={`rounded-xl transition transform hover:scale-[1.02] ${
-              filterAvailability === label ? "ring-2 ring-emerald-500" : ""
-            }`}
-          >
-            <StatCard
-              title={label}
-              value={value}
-              isActive={filterAvailability === label}
+      {/* Filter Summary Strip */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        {stats.map(({ label, value }) => {
+          const active = filterAvailability === label;
+          return (
+            <button
+              key={label}
+              type="button"
               onClick={() => setFilterAvailability(label)}
-            />
-          </div>
-        ))}
-        <div className="bg-white rounded-xl p-4 shadow-sm flex flex-col items-center">
-          <p className="text-sm text-gray-500">Showing</p>
-          <p className="text-2xl font-bold text-gray-800">{filteredProducts.length}</p>
+              className={`text-left p-4 rounded-[12px] border transition-colors ${
+                active
+                  ? "border-[#059669] dark:border-[#10b981] bg-[#ecfdf5]/50 dark:bg-[#059669]/10"
+                  : "border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+              }`}
+            >
+              <p className="text-[12px] text-[#737373] dark:text-[#85858b]">{label}</p>
+              <p className="font-mono tabular-nums text-[22px] font-medium text-[#171717] dark:text-[#ededed] mt-1">
+                {value}
+              </p>
+            </button>
+          );
+        })}
+        <div className="p-4 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b]">
+          <p className="text-[12px] text-[#737373] dark:text-[#85858b]">Showing</p>
+          <p className="font-mono tabular-nums text-[22px] font-medium text-[#171717] dark:text-[#ededed] mt-1">
+            {filteredProducts.length}
+          </p>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg shadow border border-gray-200 bg-white">
-        {loading ? (
-          <div className="flex justify-center items-center py-16">
-            <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+      {/* Search Bar */}
+      <div className="mb-4 bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-3 flex items-center justify-between gap-3">
+        <div className="relative w-full sm:max-w-sm">
+          <Search
+            className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search by name, ID, generic, or supplier..."
+            className="w-full pl-9 pr-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[13px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
+          />
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] overflow-hidden">
+        {loading && products.length === 0 ? (
+          <div className="py-16 text-center text-[13px] text-[#737373] dark:text-[#85858b]">
+            Loading products...
           </div>
         ) : (
-          <table className="min-w-full text-sm text-gray-700">
-            <thead className="bg-gray-50 text-gray-600 uppercase text-xs">
-              <tr>
-                <th className="px-4 py-3 text-left">#</th>
-                <th className="px-4 py-3 text-left">Image</th>
-                <th className="px-4 py-3 text-left">Product</th>
-                <th className="px-4 py-3 text-left">Category</th>
-                <th className="px-4 py-3 text-left">Price</th>
-                <th className="px-4 py-3 text-left">Available</th>
-                <th className="px-4 py-3 text-left">View</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredProducts.length === 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-[13px] text-[#171717] dark:text-[#ededed]">
+              <thead className="bg-[#f4f4f5] dark:bg-[#232325] text-[#525252] dark:text-[#a1a1a6] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
                 <tr>
-                  <td colSpan="7" className="text-center py-12">
-                    <div className="flex flex-col items-center">
-                      <Package className="w-12 h-12 text-gray-300 mb-3" />
-                      <p className="text-gray-500">No products found</p>
-                    </div>
-                  </td>
+                  <th className="px-4 py-3 text-left font-medium">#</th>
+                  <th className="px-4 py-3 text-left font-medium">Image</th>
+                  <th className="px-4 py-3 text-left font-medium">Product</th>
+                  <th className="px-4 py-3 text-left font-medium">Category</th>
+                  <th className="px-4 py-3 text-left font-medium">Price</th>
+                  <th className="px-4 py-3 text-left font-medium">Status</th>
+                  <th className="px-4 py-3 text-right font-medium">Action</th>
                 </tr>
-              ) : (
-                filteredProducts.map((product, index) => (
-                  <tr
-                    key={product._id || product.id || index}
-                    className="hover:bg-gray-50 transition-colors border-t"
-                  >
-                    <td className="px-4 py-3">{index + 1}</td>
-                    <td className="px-4 py-3">
-                      {product.productImgUrl ? (
-                        <img
-                          src={
-                            product.productImgUrl.startsWith("http")
-                              ? product.productImgUrl
-                              : `${API_URL}${product.productImgUrl}`
-                          }
-                          alt={product.productName}
-                          className="w-14 h-14 object-cover rounded-lg shadow-sm"
-                          onError={(e) => {
-                            e.target.onerror = null;
-                            e.target.style.display = "none";
-                          }}
-                        />
-                      ) : (
-                        <div className="w-14 h-14 bg-gray-100 rounded-lg flex items-center justify-center">
-                          <ImageIcon className="w-6 h-6 text-gray-400" />
-                        </div>
-                      )}
+              </thead>
+              <tbody className="divide-y divide-neutral-900/[0.08] dark:divide-white/[0.08]">
+                {filteredProducts.length === 0 ? (
+                  <tr>
+                    <td colSpan="7" className="text-center py-12">
+                      <Package
+                        className="w-10 h-10 text-[#737373] dark:text-[#85858b] mx-auto mb-2"
+                        strokeWidth={1.5}
+                      />
+                      <p className="text-[13px] text-[#737373] dark:text-[#85858b]">
+                        No products found
+                      </p>
                     </td>
-                    <td className="px-4 py-3">
-                      <div>
-                        <div className="font-medium">{product.productName || product.productId || "—"}</div>
-                        <div className="text-xs text-gray-500">
-                          {product.productGeneric || ""} • {product.strength || ""}
+                  </tr>
+                ) : (
+                  filteredProducts.map((product, index) => (
+                    <tr
+                      key={product._id || product.id || index}
+                      className="hover:bg-[#fafafa] dark:hover:bg-[#232325]/60 transition-colors"
+                    >
+                      <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                        {index + 1}
+                      </td>
+                      <td className="px-4 py-3">
+                        {product.productImgUrl ? (
+                          <img
+                            src={
+                              product.productImgUrl.startsWith("http")
+                                ? product.productImgUrl
+                                : `${API_URL}${product.productImgUrl}`
+                            }
+                            alt={product.productName}
+                            className="w-12 h-12 object-cover rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08]"
+                            onError={(e) => {
+                              e.target.onerror = null;
+                              e.target.style.display = "none";
+                            }}
+                          />
+                        ) : (
+                          <div className="w-12 h-12 bg-[#f4f4f5] dark:bg-[#232325] rounded-[8px] flex items-center justify-center">
+                            <ImageIcon
+                              className="w-5 h-5 text-[#737373] dark:text-[#85858b]"
+                              strokeWidth={1.5}
+                            />
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-[#171717] dark:text-[#ededed]">
+                          {product.productName || product.productId || "—"}
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="text-xs text-gray-500">
+                        <div className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                          {typeof product.productGeneric === "object"
+                            ? product.productGeneric?.name
+                            : product.productGeneric || "—"}
+                          {product.strength ? ` · ${product.strength}` : ""}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-[12px] text-[#525252] dark:text-[#a1a1a6]">
                         {extractName(product.category || product.getCategory) || "—"}
                         {" / "}
                         {extractName(product.subCategory || product.getSubCategory) || "—"}
-                      </div>
-                    </td>
-                    <td className="px-4 py-3">
-                      {product.priceInfo ? (
-                        <div className="flex flex-col">
-                          <span className="font-medium">${product.priceInfo.effectivePrice}</span>
-                          <span className="text-xs text-gray-500 line-through">${product.priceInfo.originalPrice}</span>
-                          {product.priceInfo.discountPercentage > 0 && (
-                            <span className="text-xs text-emerald-600">
-                              {product.priceInfo.discountPercentage}% off
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums">
+                        {product.priceInfo ? (
+                          <div className="flex flex-col">
+                            <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                              ৳{product.priceInfo.effectivePrice}
                             </span>
-                          )}
-                        </div>
-                      ) : product.productPrice ? (
-                        `$${product.productPrice}`
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`px-3 py-1 text-xs font-semibold rounded-full ${
-                          product.isAvailable
-                            ? "bg-emerald-100 text-emerald-700"
-                            : "bg-red-100 text-red-700"
-                        }`}
-                      >
-                        {product.isAvailable ? "Available" : "Unavailable"}
-                      </span>
-                    </td>
-                    <td
-                      onClick={() => navigate(`/product/${product._id || product.id}`)}
-                      className="px-4 py-3 text-emerald-600 font-medium cursor-pointer hover:text-emerald-700"
-                    >
-                      View
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                            <span className="text-[11px] text-[#737373] dark:text-[#85858b] line-through">
+                              ৳{product.priceInfo.originalPrice}
+                            </span>
+                          </div>
+                        ) : product.productPrice ? (
+                          <span>৳{product.productPrice}</span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusDot
+                          tone={product.isAvailable ? "success" : "danger"}
+                          label={product.isAvailable ? "Available" : "Unavailable"}
+                        />
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => navigate(`/product/${product._id || product.id}`)}
+                          className="text-[13px] font-medium text-[#059669] dark:text-[#10b981] hover:underline"
+                        >
+                          View
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
-    </section>
+    </PageContainer>
   );
 };
 

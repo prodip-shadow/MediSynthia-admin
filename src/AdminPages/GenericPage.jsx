@@ -1,148 +1,87 @@
-import React, { useEffect, useState, useCallback } from "react";
+import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from 'framer-motion';
-import { adminApi, API_URL } from "../api/adminApi";
+import { adminApi } from "../api/adminApi";
 import {
-  Loader2, Search, RefreshCcw, Plus, Edit, Trash2,
-  X, Pill, CheckCircle, Package
+  Search,
+  RefreshCcw,
+  Plus,
+  Edit,
+  Trash2,
+  Pill,
+  Package,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
-
-const Modal = ({ isOpen, onClose, title, children, size = "md" }) => {
-  if (!isOpen) return null;
-
-  const sizeClasses = {
-    sm: "max-w-md",
-    md: "max-w-lg",
-    lg: "max-w-2xl",
-    xl: "max-w-4xl"
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className={`relative bg-white rounded-2xl shadow-2xl w-full ${sizeClasses[size]} max-h-[90vh] overflow-hidden flex flex-col`}
-      >
-        <div className="flex items-center justify-between p-6 border-b bg-gray-50">
-          <h2 className="text-xl font-semibold text-gray-800">{title}</h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-gray-200 rounded-full transition-colors"
-          >
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6 flex-1">
-          {children}
-        </div>
-      </motion.div>
-    </div>
-  );
-};
-
-const FormField = ({ label, children, required = false, className = "" }) => (
-  <div className={className}>
-    <label className="block text-sm font-medium text-gray-700 mb-1.5">
-      {label} {required && <span className="text-red-500">*</span>}
-    </label>
-    {children}
-  </div>
-);
-
-const Input = ({ error, ...props }) => (
-  <input
-    {...props}
-    className={`w-full px-4 py-3 bg-gray-50 border-2 rounded-xl appearance-none
-      focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent
-      transition-all duration-200 ${error ? 'border-red-300 bg-red-50' : 'border-gray-200 hover:border-teal-300'}
-      disabled:bg-gray-100 disabled:cursor-not-allowed`}
-  />
-);
-
-const Textarea = ({ error, ...props }) => (
-  <textarea
-    {...props}
-    className={`w-full px-4 py-3 bg-gray-50 border-2 rounded-xl appearance-none resize-none
-      focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent
-      transition-all duration-200 ${error ? 'border-red-300 bg-red-50' : 'border-gray-200 hover:border-teal-300'}`}
-  />
-);
+import {
+  PageContainer,
+  PageHeader,
+  DrawerShell,
+} from "../components/AdminUI.jsx";
 
 const GenericPage = () => {
   const navigate = useNavigate();
   const [generics, setGenerics] = useState([]);
-  const[totalGeneric,setTotalGeneric]=useState([]);
+  const [totalGeneric, setTotalGeneric] = useState([]);
   const [productCounts, setProductCounts] = useState({});
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [editingGeneric, setEditingGeneric] = useState(null);
   const [formData, setFormData] = useState({
     name: "",
-    description: ""
+    description: "",
   });
   const [formErrors, setFormErrors] = useState({});
+  const isInitialMount = useRef(true);
 
-  useEffect(() => {
-    fetchGenerics();
-  }, []);
+  const loadProductCounts = async (list) => {
+    const results = await Promise.allSettled(
+      list.map(async (generic) => {
+        const countRes = await adminApi.getProductCount(null, null, generic._id);
+        return { id: generic._id, count: countRes.data.count || 0 };
+      })
+    );
+    const countsObj = {};
+    results.forEach((r) => {
+      if (r.status === "fulfilled") {
+        countsObj[r.value.id] = r.value.count;
+      }
+    });
+    setProductCounts(countsObj);
+  };
 
-  const fetchGenerics = async () => {
+  const fetchGenerics = useCallback(async () => {
+    setLoading(true);
+    const timeoutId = setTimeout(() => setLoading(false), 5000);
+
     try {
-      setLoading(true);
       const response = await adminApi.getGenerics();
-
       if (response.data.success !== false) {
         const genericsData = response.data.generics || response.data.data || [];
         setGenerics(genericsData);
         setTotalGeneric(genericsData);
-
-        // Fetch product count for each generic
-        genericsData.forEach(async (generic) => {
-          try {
-            const countRes = await adminApi.getProductCount(null, null, generic._id);
-            setProductCounts(prev => ({
-              ...prev,
-              [generic._id]: countRes.data.count || 0
-            }));
-          } catch (err) {
-            console.error("Error fetching product count for", generic.name, ":", err);
-          }
-        });
+        await loadProductCounts(genericsData);
       }
     } catch (error) {
       console.error("Error fetching generics:", error);
       toast.error("Failed to load generics");
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
-  };
-
-  // Validate form
-  const validateForm = useCallback(() => {
-    const errors = {};
-
-    if (!formData.name.trim()) {
-      errors.name = "Generic name is required";
-    }
-
-    setFormErrors(errors);
-    return Object.keys(errors).length === 0;
-  }, [formData]);
+  }, []);
 
   useEffect(() => {
+    fetchGenerics();
+  }, [fetchGenerics]);
+
+  useEffect(() => {
+    if (isInitialMount.current) {
+      isInitialMount.current = false;
+      return;
+    }
+
     const searchGenerics = async () => {
       if (!search.trim()) {
         fetchGenerics();
@@ -155,34 +94,38 @@ const GenericPage = () => {
         if (response.data.success) {
           setGenerics(response.data.generics || []);
         }
-      } catch (error) {
-       setGenerics([]);
+      } catch {
+        setGenerics([]);
       } finally {
         setLoading(false);
       }
     };
 
-    const delay = setTimeout(() => {
-      searchGenerics();
-    }, 400); // debounce
-
+    const delay = setTimeout(searchGenerics, 400);
     return () => clearTimeout(delay);
-  }, [search]);
+  }, [search, fetchGenerics]);
 
+  const validateForm = useCallback(() => {
+    const errors = {};
+    if (!formData.name.trim()) {
+      errors.name = "Generic name is required";
+    }
+    setFormErrors(errors);
+    return Object.keys(errors).length === 0;
+  }, [formData]);
 
   const clearSearch = () => {
     setSearch("");
-    fetchGenerics();
   };
 
   const handleDelete = async (id) => {
     const result = await Swal.fire({
-      title: "Delete Generic?",
+      title: "Delete Generic",
       text: "Are you sure you want to delete this generic medicine composition?",
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#6b7280",
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#525252",
       confirmButtonText: "Yes, Delete",
       cancelButtonText: "Cancel",
     });
@@ -192,18 +135,18 @@ const GenericPage = () => {
     try {
       const response = await adminApi.deleteGeneric(id);
       if (response.data.success || response.data.message) {
-        Swal.fire({
-          title: "Deleted!",
-          text: "Generic deleted successfully.",
-          icon: "success",
-          confirmButtonColor: "#10b981",
-        });
         toast.success("Generic deleted successfully");
         fetchGenerics();
       }
     } catch (error) {
       toast.error(error.response?.data?.message || "Failed to delete generic");
     }
+  };
+
+  const resetForm = () => {
+    setFormData({ name: "", description: "" });
+    setEditingGeneric(null);
+    setFormErrors({});
   };
 
   const handleSubmit = async (e) => {
@@ -216,17 +159,16 @@ const GenericPage = () => {
 
     try {
       setLoading(true);
-      let response;
-
-      if (editingGeneric) {
-        response = await adminApi.updateGeneric(editingGeneric._id, formData);
-      } else {
-        response = await adminApi.createGeneric(formData);
-      }
+      const response = editingGeneric
+        ? await adminApi.updateGeneric(editingGeneric._id, formData)
+        : await adminApi.createGeneric(formData);
 
       if (response.data && (response.data.message || response.data.generic)) {
-        toast.success(response.data.message || (editingGeneric ? "Generic updated successfully" : "Generic created successfully"));
-        setIsModalOpen(false);
+        toast.success(
+          response.data.message ||
+            (editingGeneric ? "Generic updated successfully" : "Generic created successfully")
+        );
+        setIsDrawerOpen(false);
         resetForm();
         fetchGenerics();
       } else {
@@ -240,19 +182,13 @@ const GenericPage = () => {
     }
   };
 
-  const resetForm = () => {
-    setFormData({ name: "", description: "" });
-    setEditingGeneric(null);
-    setFormErrors({});
-  };
-
-  const openEditModal = (generic) => {
+  const openEditDrawer = (generic) => {
     setEditingGeneric(generic);
     setFormData({
       name: generic.name,
-      description: generic.description || ""
+      description: generic.description || "",
     });
-    setIsModalOpen(true);
+    setIsDrawerOpen(true);
   };
 
   const handleRowClick = (generic) => {
@@ -261,206 +197,234 @@ const GenericPage = () => {
   };
 
   return (
-    <section className="mx-auto mt-6 px-4">
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-6 rounded-2xl bg-gradient-to-r from-teal-500 to-cyan-500 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-3">
-              <Pill className="h-8 w-8" />
-              <h1 className="text-2xl font-semibold">Generics</h1>
-            </div>
-            <p className="text-white/80 text-sm mt-1">Manage medicine generic names</p>
-          </div>
-
-          {/* Search */}
-          <form className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search generic..."
-              className="w-full rounded-lg bg-white/90 pl-9 pr-20 py-2 text-sm sm:text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-white"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={clearSearch}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 text-sm"
-              >
-                clear
-              </button>
-            )}
-          </form>
-
-          <div className="flex justify-between items-center gap-3">
+    <PageContainer>
+      <PageHeader
+        title="Generics"
+        subtitle="Manage active pharmaceutical generic compositions."
+        syncing={loading}
+        actions={
+          <>
             <button
-              onClick={() => { resetForm(); setIsModalOpen(true); }}
-              className="flex items-center gap-2 bg-white hover:bg-gray-100 text-teal-600 px-4 py-2 rounded-lg transition shadow-sm"
+              type="button"
+              onClick={() => {
+                resetForm();
+                setIsDrawerOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium hover:opacity-90 transition-opacity"
             >
-              <Plus size={18} /> Add Generic
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
+              Add generic
             </button>
             <button
+              type="button"
               onClick={fetchGenerics}
-              className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
             >
-              <RefreshCcw size={16} /> <span className="text-sm">Refresh</span>
+              <RefreshCcw className="w-4 h-4 text-[#737373] dark:text-[#85858b]" strokeWidth={1.5} />
+              Refresh
             </button>
-          </div>
-        </div>
-      </motion.div>
+          </>
+        }
+      />
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <div className="bg-white rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
-          <p className="text-sm text-gray-500">Total</p>
-          <p className="text-2xl font-bold text-gray-800">{totalGeneric.length}</p>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-4">
+          <p className="text-[12px] text-[#737373] dark:text-[#85858b]">Total generics</p>
+          <p className="font-mono tabular-nums text-[22px] font-medium text-[#171717] dark:text-[#ededed] mt-1">
+            {totalGeneric.length}
+          </p>
         </div>
-        <div className="bg-white rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
-          <p className="text-sm text-gray-500">Active</p>
-          <p className="text-2xl font-bold text-gray-800">{totalGeneric.length}</p>
+        <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-4">
+          <p className="text-[12px] text-[#737373] dark:text-[#85858b]">Showing</p>
+          <p className="font-mono tabular-nums text-[22px] font-medium text-[#171717] dark:text-[#ededed] mt-1">
+            {generics.length}
+          </p>
+        </div>
+      </div>
+
+      {/* Search Bar */}
+      <div className="mb-4 bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-3">
+        <div className="relative w-full sm:max-w-sm">
+          <Search
+            className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search generic..."
+            className="w-full pl-9 pr-14 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[13px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={clearSearch}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[12px] text-[#737373] hover:text-[#171717] dark:hover:text-[#ededed]"
+            >
+              Clear
+            </button>
+          )}
         </div>
       </div>
 
       {/* Table */}
-      <div className="overflow-x-auto rounded-lg shadow border border-gray-200 bg-white">
-        {loading ? (
-          <div className="flex justify-center items-center py-16">
-            <Loader2 className="w-8 h-8 animate-spin text-teal-600" />
+      <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] overflow-hidden">
+        {loading && generics.length === 0 ? (
+          <div className="py-16 text-center text-[13px] text-[#737373] dark:text-[#85858b]">
+            Loading generics...
           </div>
         ) : (
-          <table className="min-w-full text-sm text-gray-700">
-            <thead className="bg-gray-50 text-gray-600 uppercase text-xs">
-              <tr>
-                <th className="px-4 py-3 text-left">#</th>
-                <th className="px-4 py-3 text-left">Name</th>
-                <th className="px-4 py-3 text-left">Description</th>
-                <th className="px-4 py-3 text-left">Products</th>
-                <th className="px-4 py-3 text-left">Created</th>
-                <th className="px-4 py-3 text-left">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {generics.length === 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-[13px] text-[#171717] dark:text-[#ededed]">
+              <thead className="bg-[#f4f4f5] dark:bg-[#232325] text-[#525252] dark:text-[#a1a1a6] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
                 <tr>
-                  <td colSpan="6" className="text-center py-12">
-                    <div className="flex flex-col items-center">
-                      <Pill className="w-12 h-12 text-gray-300 mb-3" />
-                      <p className="text-gray-500">No generics found</p>
-                    </div>
-                  </td>
+                  <th className="px-4 py-3 text-left font-medium">#</th>
+                  <th className="px-4 py-3 text-left font-medium">Name</th>
+                  <th className="px-4 py-3 text-left font-medium">Description</th>
+                  <th className="px-4 py-3 text-left font-medium">Products</th>
+                  <th className="px-4 py-3 text-left font-medium">Created</th>
+                  <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
-              ) : (
-                generics.map((generic, index) => (
-                  <tr
-                    key={generic._id}
-                    onClick={() => handleRowClick(generic)}
-                    className="hover:bg-teal-50 transition-colors border-t cursor-pointer"
-                  >
-                    <td className="px-4 py-3">
-                      {index + 1}
-                    </td>
-                    <td className="px-4 py-3 font-medium">
-                      {generic.name || "—"}
-                    </td>
-                    <td className="px-4 py-3 max-w-xs truncate">
-                      {generic.description || "—"}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="flex items-center gap-1.5 px-3 py-1 bg-blue-50 text-blue-700 rounded-lg font-medium">
-                        <Package className="w-4 h-4" />
-                        {productCounts[generic._id] || 0}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {generic.createdAt ? new Date(generic.createdAt).toLocaleDateString("en-GB", {
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-}): "—"}
-                    </td>
-                    <td className="px-4 py-3" onClick={(e) => e.stopPropagation()}>
-                      <div className="flex gap-2">
-                        <button
-                          onClick={() => openEditModal(generic)}
-                          className="flex items-center gap-1 text-blue-600 hover:text-blue-700 px-2 py-1 rounded hover:bg-blue-50 transition"
-                        >
-                          <Edit className="w-4 h-4" /> Edit
-                        </button>
-                        <button
-                          onClick={() => handleDelete(generic._id)}
-                          className="flex items-center gap-1 text-red-500 hover:text-red-600 px-2 py-1 rounded hover:bg-red-50 transition"
-                        >
-                          <Trash2 className="w-4 h-4" /> Delete
-                        </button>
-                      </div>
+              </thead>
+              <tbody className="divide-y divide-neutral-900/[0.08] dark:divide-white/[0.08]">
+                {generics.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="text-center py-12">
+                      <Pill
+                        className="w-10 h-10 text-[#737373] dark:text-[#85858b] mx-auto mb-2"
+                        strokeWidth={1.5}
+                      />
+                      <p className="text-[13px] text-[#737373] dark:text-[#85858b]">
+                        No generics found
+                      </p>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+                ) : (
+                  generics.map((generic, index) => (
+                    <tr
+                      key={generic._id}
+                      onClick={() => handleRowClick(generic)}
+                      className="hover:bg-[#fafafa] dark:hover:bg-[#232325]/60 transition-colors cursor-pointer"
+                    >
+                      <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                        {index + 1}
+                      </td>
+                      <td className="px-4 py-3 font-medium">{generic.name || "—"}</td>
+                      <td className="px-4 py-3 max-w-xs truncate text-[#525252] dark:text-[#a1a1a6]">
+                        {generic.description || "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <span className="inline-flex items-center gap-1.5 font-mono tabular-nums text-[12px] px-2.5 py-0.5 rounded-[6px] bg-[#f4f4f5] dark:bg-[#232325] border border-neutral-900/[0.08] dark:border-white/[0.08]">
+                          <Package className="w-3.5 h-3.5 text-[#737373] dark:text-[#85858b]" strokeWidth={1.5} />
+                          {productCounts[generic._id] || 0}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-[#737373] dark:text-[#85858b]">
+                        {generic.createdAt
+                          ? new Date(generic.createdAt).toLocaleDateString("en-GB", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })
+                          : "—"}
+                      </td>
+                      <td
+                        className="px-4 py-3 text-right"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditDrawer(generic)}
+                            className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
+                            title="Edit"
+                          >
+                            <Edit className="w-4 h-4" strokeWidth={1.5} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(generic._id)}
+                            className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#dc2626] dark:text-[#e5484d] hover:bg-[#fef2f2] dark:hover:bg-[#2a1719] transition-colors"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
-      {/* Add/Edit Modal */}
-      <Modal
-        isOpen={isModalOpen}
-        onClose={() => { setIsModalOpen(false); resetForm(); }}
-        title={editingGeneric ? "Edit Generic" : "Add New Generic"}
-        size="md"
+      {/* Add/Edit Generic Drawer */}
+      <DrawerShell
+        isOpen={isDrawerOpen}
+        onClose={() => {
+          setIsDrawerOpen(false);
+          resetForm();
+        }}
+        title={editingGeneric ? "Edit generic" : "Add generic"}
+        subtitle="Define generic name and clinical description"
+        width="max-w-md"
       >
-        <form onSubmit={handleSubmit} className="space-y-6">
-          <FormField label="Generic Name" required error={formErrors.name}>
-            <Input
+        <form onSubmit={handleSubmit} className="space-y-4 text-[13px]">
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Generic name <span className="text-[#dc2626]">*</span>
+            </label>
+            <input
               type="text"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               placeholder="Enter generic name"
-              error={formErrors.name}
+              className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
             />
-            {formErrors.name && <p className="text-red-500 text-xs mt-1">{formErrors.name}</p>}
-          </FormField>
+            {formErrors.name && (
+              <p className="text-[12px] text-[#dc2626] mt-1">{formErrors.name}</p>
+            )}
+          </div>
 
-          <FormField label="Description">
-            <Textarea
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Description
+            </label>
+            <textarea
               value={formData.description}
               onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               placeholder="Enter description..."
-              rows={3}
+              rows={4}
+              className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]/30 resize-none"
             />
-          </FormField>
+          </div>
 
-          <div className="flex gap-3 pt-4">
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex-1 bg-teal-600 text-white py-2.5 rounded-xl hover:bg-teal-700 transition font-medium flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                editingGeneric ? "Update" : "Create"
-              )}
-            </button>
+          <div className="flex justify-end gap-2 pt-4 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
             <button
               type="button"
-              onClick={() => { setIsModalOpen(false); resetForm(); }}
-              className="flex-1 bg-gray-200 text-gray-700 py-2.5 rounded-xl hover:bg-gray-300 transition font-medium"
+              onClick={() => {
+                setIsDrawerOpen(false);
+                resetForm();
+              }}
+              className="px-4 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] text-[13px] font-medium hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
             >
               Cancel
             </button>
+            <button
+              type="submit"
+              disabled={loading}
+              className="px-4 py-2 rounded-[8px] bg-[#059669] hover:bg-[#047857] text-white text-[13px] font-medium transition-colors disabled:opacity-50"
+            >
+              {loading ? "Saving..." : editingGeneric ? "Update generic" : "Create generic"}
+            </button>
           </div>
         </form>
-      </Modal>
-    </section>
+      </DrawerShell>
+    </PageContainer>
   );
 };
 

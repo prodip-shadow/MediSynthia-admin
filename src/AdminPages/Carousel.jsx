@@ -1,46 +1,28 @@
 // Carousel.jsx - Banner/Carousel Management Page
-import React, { useEffect, useState } from "react";
-// eslint-disable-next-line no-unused-vars
-import { motion } from "framer-motion";
+import React, { useEffect, useState, useCallback } from "react";
 import { adminApi, API_URL } from "../api/adminApi";
 import {
-  Loader2,
   Search,
   RefreshCcw,
   Trash2,
   Edit,
   Plus,
-  X,
   Upload,
   Image as ImageIcon,
   CheckCircle,
-  ChevronDown,
   Package,
   Eye,
 } from "lucide-react";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
+import {
+  PageContainer,
+  PageHeader,
+  StatusDot,
+  ModalShell,
+  DrawerShell,
+} from "../components/AdminUI.jsx";
 
-// Stat Card Component
-const statColorMap = {
-  All: "bg-white text-gray-700 hover:bg-gray-50",
-  Active: "bg-white text-emerald-700 hover:bg-emerald-50",
-  Inactive: "bg-white text-red-700 hover:bg-red-50",
-};
-
-const StatCard = ({ title, value, isActive, onClick }) => (
-  <button
-    onClick={onClick}
-    className={`w-full p-4 rounded-xl shadow-sm flex flex-col items-center transition-all duration-300 transform hover:scale-[1.02] ${
-      isActive ? "ring-2 ring-emerald-500" : ""
-    } ${statColorMap[title] || "bg-white text-gray-700 hover:bg-gray-50"}`}
-  >
-    <p className="text-sm font-medium">{title}</p>
-    <h2 className="text-2xl font-bold mt-1">{value}</h2>
-  </button>
-);
-
-// Image Upload Component
 const ImageUpload = ({ onImageSelect, currentImage, loading }) => {
   const [preview, setPreview] = useState(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -49,11 +31,7 @@ const ImageUpload = ({ onImageSelect, currentImage, loading }) => {
     if (!currentImage) {
       setPreview(null);
     } else if (typeof currentImage === "string") {
-      setPreview(
-        currentImage.startsWith("http")
-          ? currentImage
-          : `${API_URL}${currentImage}`
-      );
+      setPreview(currentImage.startsWith("http") ? currentImage : `${API_URL}${currentImage}`);
     } else if (currentImage instanceof File) {
       setPreview(URL.createObjectURL(currentImage));
     } else {
@@ -78,9 +56,9 @@ const ImageUpload = ({ onImageSelect, currentImage, loading }) => {
   };
 
   return (
-    <div className="space-y-2">
-      <label className="block text-sm font-medium text-gray-700">
-        Banner Image <span className="text-red-500">*</span>
+    <div className="space-y-1.5">
+      <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6]">
+        Banner image <span className="text-[#dc2626]">*</span>
       </label>
       <div
         onDragOver={(e) => {
@@ -89,11 +67,11 @@ const ImageUpload = ({ onImageSelect, currentImage, loading }) => {
         }}
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
-        className={`relative border-2 border-dashed rounded-xl p-6 text-center transition-all duration-300 ${
+        className={`relative border border-dashed rounded-[12px] p-5 text-center transition-colors ${
           isDragging
-            ? "border-emerald-500 bg-emerald-50"
-            : "border-gray-300 hover:border-emerald-400 hover:bg-gray-50"
-        } ${preview ? "border-solid" : ""}`}
+            ? "border-[#059669] bg-[#ecfdf5]/50 dark:bg-[#059669]/10"
+            : "border-neutral-900/[0.15] dark:border-white/[0.15] bg-[#fafafa] dark:bg-[#141415] hover:border-[#059669]"
+        }`}
       >
         <input
           type="file"
@@ -108,27 +86,19 @@ const ImageUpload = ({ onImageSelect, currentImage, loading }) => {
             <img
               src={preview}
               alt="Preview"
-              className="max-h-48 mx-auto rounded-lg object-contain shadow-md"
+              className="max-h-40 mx-auto rounded-[8px] object-contain"
             />
-            <div className="absolute -top-2 -right-2 bg-white rounded-full p-1 shadow-lg">
-              <CheckCircle className="w-5 h-5 text-emerald-500" />
+            <div className="absolute -top-2 -right-2 bg-white dark:bg-[#19191b] rounded-full p-1 border border-neutral-900/[0.08] dark:border-white/[0.08]">
+              <CheckCircle className="w-4 h-4 text-[#059669] dark:text-[#10b981]" strokeWidth={1.5} />
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-center py-4">
-            <div
-              className={`w-16 h-16 rounded-full flex items-center justify-center mb-3 transition-colors ${
-                isDragging ? "bg-emerald-100" : "bg-gray-100"
-              }`}
-            >
-              <Upload
-                className={`w-8 h-8 ${isDragging ? "text-emerald-600" : "text-gray-400"}`}
-              />
-            </div>
-            <p className="text-gray-600 font-medium">
+          <div className="flex flex-col items-center py-3">
+            <Upload className="w-6 h-6 text-[#737373] dark:text-[#85858b] mb-2" strokeWidth={1.5} />
+            <p className="text-[13px] font-medium text-[#171717] dark:text-[#ededed]">
               Drop image here or click to upload
             </p>
-            <p className="text-sm text-gray-400 mt-1">
+            <p className="text-[12px] text-[#737373] dark:text-[#85858b] mt-0.5">
               Supports JPG, PNG, WEBP
             </p>
           </div>
@@ -138,90 +108,6 @@ const ImageUpload = ({ onImageSelect, currentImage, loading }) => {
   );
 };
 
-// Modal Component
-const Modal = ({ isOpen, onClose, title, children, size = "lg" }) => {
-  if (!isOpen) return null;
-
-  const sizeClasses = {
-    sm: "max-w-md",
-    md: "max-w-2xl",
-    lg: "max-w-4xl",
-    xl: "max-w-6xl",
-    full: "max-w-full mx-4",
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-      />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95, y: 20 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className={`relative bg-white rounded-2xl shadow-2xl w-full ${
-          sizeClasses[size] || sizeClasses.lg
-        } max-h-[90vh] overflow-hidden flex flex-col`}
-      >
-        <div className="flex items-center justify-between p-6 border-b bg-gray-50">
-          <h2 className="text-xl font-semibold text-gray-800">{title}</h2>
-          <button
-            onClick={onClose}
-            className="p-2 hover:bg-gray-200 rounded-full transition-colors"
-          >
-            <X className="w-5 h-5 text-gray-500" />
-          </button>
-        </div>
-        <div className="overflow-y-auto p-6 flex-1">{children}</div>
-      </motion.div>
-    </div>
-  );
-};
-
-// Form Field Component
-const FormField = ({ label, children, required = false, className = "" }) => (
-  <div className={className}>
-    <label className="block text-sm font-medium text-gray-700 mb-1.5">
-      {label} {required && <span className="text-red-500">*</span>}
-    </label>
-    {children}
-  </div>
-);
-
-const Input = ({ error, ...props }) => (
-  <input
-    {...props}
-    className={`w-full px-4 py-3 bg-gray-50 border-2 rounded-xl appearance-none focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-transparent transition-all duration-200 ${
-      error ? "border-red-300 bg-red-50" : "border-gray-200 hover:border-emerald-300"
-    } disabled:bg-gray-100 disabled:cursor-not-allowed`}
-  />
-);
-
-const Select = ({ value, onChange, options, placeholder, error, disabled }) => (
-  <div className="relative">
-    <select
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
-      className={`w-full px-4 py-3 bg-gray-50 border-2 rounded-xl appearance-none cursor-pointer ${
-        disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
-      } ${error ? "border-red-300 bg-red-50" : "border-gray-200 hover:border-emerald-300"}`}
-    >
-      <option value="">{placeholder}</option>
-      {options.map((opt) => (
-        <option key={opt.value} value={opt.value}>
-          {opt.label}
-        </option>
-      ))}
-    </select>
-    <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400 pointer-events-none" />
-  </div>
-);
-
 const CarouselPage = () => {
   const [banners, setBanners] = useState([]);
   const [page, setPage] = useState(1);
@@ -230,14 +116,13 @@ const CarouselPage = () => {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("All");
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [showAddDrawer, setShowAddDrawer] = useState(false);
   const [showViewModal, setShowViewModal] = useState(false);
   const [selectedBanner, setSelectedBanner] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [formErrors, setFormErrors] = useState({});
 
-  // Form state
   const [formData, setFormData] = useState({
     addId: "",
     addDescription: "",
@@ -246,36 +131,38 @@ const CarouselPage = () => {
   });
   const [bannerImage, setBannerImage] = useState(null);
 
-  // Fetch all banners
-  const fetchBanners = async () => {
+  const fetchBanners = useCallback(async () => {
+    setLoading(true);
+    const timeoutId = setTimeout(() => setLoading(false), 5000);
+
     try {
-      setLoading(true);
       const res = await adminApi.getAllBanners(page, limit);
       const payload = res?.data || {};
       const bannersList = payload.banners || payload.data || payload.results || [];
       setBanners(Array.isArray(bannersList) ? bannersList : []);
-      const tp = payload.totalPages || Math.ceil((payload.totalBanners || payload.total || bannersList.length) / limit);
+      const tp =
+        payload.totalPages ||
+        Math.ceil((payload.totalBanners || payload.total || bannersList.length) / limit);
       setTotalPages(tp || 1);
     } catch (err) {
       console.error("Failed to load banners:", err);
       toast.error("Failed to load banners");
     } finally {
+      clearTimeout(timeoutId);
       setLoading(false);
     }
-  };
+  }, [page, limit]);
 
   useEffect(() => {
     fetchBanners();
-  }, [page, limit]);
+  }, [fetchBanners]);
 
-  // Stats
   const stats = [
     { label: "All", value: banners.length },
     { label: "Active", value: banners.filter((b) => b.activeStatus).length },
     { label: "Inactive", value: banners.filter((b) => !b.activeStatus).length },
   ];
 
-  // Filter banners
   const filteredBanners = banners.filter((banner) => {
     const matchesSearch =
       !search.trim() ||
@@ -291,7 +178,6 @@ const CarouselPage = () => {
     return matchesSearch && matchesStatus;
   });
 
-  // Validate form
   const validateForm = () => {
     const errors = {};
     if (!bannerImage && !editingId) {
@@ -307,7 +193,6 @@ const CarouselPage = () => {
     return Object.keys(errors).length === 0;
   };
 
-  // Handle submit
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -329,7 +214,7 @@ const CarouselPage = () => {
         if (res?.data?.success) {
           toast.success(res.data.message || "Banner updated successfully");
           fetchBanners();
-          closeModal();
+          closeDrawer();
         } else {
           toast.error(res?.data?.message || "Failed to update banner");
         }
@@ -338,7 +223,7 @@ const CarouselPage = () => {
         if (res?.data?.success) {
           toast.success(res.data.message || "Banner added successfully");
           fetchBanners();
-          closeModal();
+          closeDrawer();
         } else {
           toast.error(res?.data?.message || "Failed to add banner");
         }
@@ -351,7 +236,6 @@ const CarouselPage = () => {
     }
   };
 
-  // Handle toggle status
   const handleToggleStatus = async (id, currentStatus) => {
     try {
       setTogglingId(id);
@@ -373,8 +257,7 @@ const CarouselPage = () => {
           })
         );
         toast.success(
-          res?.data?.message ||
-            (!currentStatus ? "Banner activated" : "Banner deactivated")
+          res?.data?.message || (!currentStatus ? "Banner activated" : "Banner deactivated")
         );
       } else {
         fetchBanners();
@@ -387,15 +270,14 @@ const CarouselPage = () => {
     }
   };
 
-  // Handle delete
   const handleDelete = async (id) => {
     const result = await Swal.fire({
-      title: "Delete Banner?",
+      title: "Delete Banner",
       text: "Are you sure you want to delete this promotional banner?",
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#6b7280",
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#525252",
       confirmButtonText: "Yes, Delete",
       cancelButtonText: "Cancel",
     });
@@ -405,12 +287,6 @@ const CarouselPage = () => {
     try {
       setLoading(true);
       await adminApi.deleteBanner(id);
-      Swal.fire({
-        title: "Deleted!",
-        text: "Banner deleted successfully.",
-        icon: "success",
-        confirmButtonColor: "#10b981",
-      });
       toast.success("Banner deleted");
       fetchBanners();
     } catch (err) {
@@ -421,7 +297,6 @@ const CarouselPage = () => {
     }
   };
 
-  // Edit banner
   const handleEdit = (banner) => {
     setEditingId(banner._id || banner.id);
     setFormData({
@@ -431,18 +306,16 @@ const CarouselPage = () => {
       activeStatus: banner.activeStatus ?? true,
     });
     setBannerImage(banner.addImgUrl || null);
-    setShowAddModal(true);
+    setShowAddDrawer(true);
   };
 
-  // View banner
   const handleView = (banner) => {
     setSelectedBanner(banner);
     setShowViewModal(true);
   };
 
-  // Close modal
-  const closeModal = () => {
-    setShowAddModal(false);
+  const closeDrawer = () => {
+    setShowAddDrawer(false);
     setEditingId(null);
     setFormData({
       addId: "",
@@ -454,7 +327,6 @@ const CarouselPage = () => {
     setFormErrors({});
   };
 
-  // Get image URL
   const getImageUrl = (url) => {
     if (!url) return null;
     if (url.startsWith("http")) return url;
@@ -462,38 +334,15 @@ const CarouselPage = () => {
   };
 
   return (
-    <section className="mx-auto mt-6 px-4">
-      {/* HEADER */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-6 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="flex flex-col">
-            <div className="flex items-center gap-3">
-              <ImageIcon className="h-8 w-8" />
-              <h1 className="text-2xl font-semibold">Carousel Banners</h1>
-            </div>
-            <p className="text-white/80 text-sm mt-1">
-              Manage homepage banner advertisements
-            </p>
-          </div>
-
-          {/* Search */}
-          <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search banner..."
-              className="w-full rounded-lg bg-white/90 pl-9 pr-4 py-2 text-sm sm:text-base text-gray-800 focus:outline-none focus:ring-2 focus:ring-white"
-            />
-          </div>
-
-          <div className="flex justify-between items-center gap-3">
+    <PageContainer>
+      <PageHeader
+        title="Carousel banners"
+        subtitle="Manage homepage promotional banners and ordering."
+        syncing={loading}
+        actions={
+          <>
             <button
+              type="button"
               onClick={() => {
                 setEditingId(null);
                 setFormData({
@@ -503,268 +352,302 @@ const CarouselPage = () => {
                   activeStatus: true,
                 });
                 setBannerImage(null);
-                setShowAddModal(true);
+                setShowAddDrawer(true);
               }}
-              className="flex items-center gap-2 bg-white hover:bg-gray-100 text-emerald-600 px-4 py-2 rounded-lg transition shadow-sm"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium hover:opacity-90 transition-opacity"
             >
-              <Plus size={18} /> Add Banner
+              <Plus className="w-4 h-4" strokeWidth={1.5} />
+              Add banner
             </button>
             <button
+              type="button"
               onClick={fetchBanners}
-              className="flex items-center gap-2 bg-white/20 hover:bg-white/30 text-white px-3 py-2 rounded-lg transition"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
             >
-              <RefreshCcw size={16} />{" "}
-              <span className="text-sm">Refresh</span>
+              <RefreshCcw className="w-4 h-4 text-[#737373] dark:text-[#85858b]" strokeWidth={1.5} />
+              Refresh
             </button>
-          </div>
-        </div>
-      </motion.div>
+          </>
+        }
+      />
 
-      {/* Stats + Filters + Page */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {stats.map(({ label, value }) => (
-          <button
-            key={label}
-            onClick={() => setFilterStatus(label)}
-            className={`rounded-xl transition transform hover:scale-[1.02] ${
-              filterStatus === label ? "ring-2 ring-emerald-500" : ""
-            }`}
-          >
-            <StatCard
-              title={label}
-              value={value}
-              isActive={filterStatus === label}
-            />
-          </button>
-        ))}
-        <div className="bg-white rounded-xl p-4 shadow-sm flex flex-col items-center">
-          <p className="text-sm text-gray-500">Page</p>
-          <p className="text-2xl font-bold text-gray-800">{page}</p>
+      {/* Stats */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+        {stats.map(({ label, value }) => {
+          const active = filterStatus === label;
+          return (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setFilterStatus(label)}
+              className={`text-left p-4 rounded-[12px] border transition-colors ${
+                active
+                  ? "border-[#059669] dark:border-[#10b981] bg-[#ecfdf5]/50 dark:bg-[#059669]/10"
+                  : "border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+              }`}
+            >
+              <p className="text-[12px] text-[#737373] dark:text-[#85858b]">{label}</p>
+              <p className="font-mono tabular-nums text-[22px] font-medium text-[#171717] dark:text-[#ededed] mt-1">
+                {value}
+              </p>
+            </button>
+          );
+        })}
+        <div className="p-4 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b]">
+          <p className="text-[12px] text-[#737373] dark:text-[#85858b]">Page</p>
+          <p className="font-mono tabular-nums text-[22px] font-medium text-[#171717] dark:text-[#ededed] mt-1">
+            {page}
+          </p>
+        </div>
+      </div>
+
+      {/* Search Bar */}
+      <div className="mb-4 bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-3">
+        <div className="relative w-full sm:max-w-sm">
+          <Search
+            className="w-4 h-4 text-[#737373] dark:text-[#85858b] absolute left-3 top-1/2 -translate-y-1/2"
+            strokeWidth={1.5}
+          />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search banner by ID, number, or description..."
+            className="w-full pl-9 pr-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[13px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
+          />
         </div>
       </div>
 
       {/* Banners Table */}
-      <div className="overflow-x-auto rounded-lg shadow border border-gray-200 bg-white">
-        {loading ? (
-          <div className="flex justify-center items-center py-16">
-            <Loader2 className="w-8 h-8 animate-spin text-emerald-600" />
+      <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] overflow-hidden">
+        {loading && banners.length === 0 ? (
+          <div className="py-16 text-center text-[13px] text-[#737373] dark:text-[#85858b]">
+            Loading banners...
           </div>
         ) : (
-          <table className="min-w-full text-sm text-gray-700">
-            <thead className="bg-gray-50 text-gray-600 uppercase text-xs">
-              <tr>
-                <th className="px-4 py-3 text-left">#</th>
-                <th className="px-4 py-3 text-left">Image</th>
-                <th className="px-4 py-3 text-left">Banner</th>
-                <th className="px-4 py-3 text-left">Number</th>
-                <th className="px-4 py-3 text-left">Status</th>
-                <th className="px-4 py-3 text-left">Actions</th>
-                <th className="px-4 py-3 text-left">View</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filteredBanners.length === 0 ? (
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-[13px] text-[#171717] dark:text-[#ededed]">
+              <thead className="bg-[#f4f4f5] dark:bg-[#232325] text-[#525252] dark:text-[#a1a1a6] border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
                 <tr>
-                  <td colSpan="7" className="text-center py-12">
-                    <div className="flex flex-col items-center">
-                      <Package className="w-12 h-12 text-gray-300 mb-3" />
-                      <p className="text-gray-500">No banners found</p>
-                    </div>
-                  </td>
+                  <th className="px-4 py-3 text-left font-medium">#</th>
+                  <th className="px-4 py-3 text-left font-medium">Image</th>
+                  <th className="px-4 py-3 text-left font-medium">Description</th>
+                  <th className="px-4 py-3 text-left font-medium">Order</th>
+                  <th className="px-4 py-3 text-left font-medium">Status</th>
+                  <th className="px-4 py-3 text-right font-medium">Actions</th>
                 </tr>
-              ) : (
-                filteredBanners.map((banner, idx) => {
-                  const imageUrl = getImageUrl(banner.addImgUrl);
-                  return (
-                    <tr
-                      key={banner._id || banner.id || idx}
-                      className="hover:bg-gray-50 transition-colors border-t"
-                    >
-                      <td className="px-4 py-3">{(page - 1) * limit + idx + 1}</td>
-                      <td className="px-4 py-3">
-                        {imageUrl ? (
-                          <img
-                            src={imageUrl}
-                            alt={banner.addDescription || "Banner"}
-                            className="w-48 h-16 object-cover rounded-lg shadow-sm cursor-pointer hover:scale-105 transition-transform"
-                            onClick={() => handleView(banner)}
-                            onError={(e) => {
-                              e.target.onerror = null;
-                              e.target.style.display = "none";
-                            }}
-                          />
-                        ) : (
-                          <div className="w-48 h-16 bg-gray-100 rounded-lg flex items-center justify-center">
-                            <ImageIcon className="w-8 h-8 text-gray-400" />
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-medium">
-                          {banner.addDescription || "—"}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="bg-emerald-100 text-emerald-700 px-3 py-1 rounded-full text-sm font-medium">
-                          #{banner.addNumber || "N/A"}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <label className="relative inline-flex items-center cursor-pointer">
-                          <input
-                            type="checkbox"
-                            className="sr-only peer"
-                            checked={!!banner.activeStatus}
-                            onChange={() =>
-                              handleToggleStatus(
-                                banner._id || banner.id,
-                                banner.activeStatus
-                              )
-                            }
-                            disabled={togglingId === (banner._id || banner.id)}
-                          />
-                          <div
-                            className={`w-11 h-6 rounded-full relative transition-colors peer-focus:outline-none ${
-                              banner.activeStatus
-                                ? "bg-emerald-500"
-                                : "bg-gray-300"
-                            } ${
-                              togglingId === (banner._id || banner.id)
-                                ? "opacity-60"
-                                : ""
-                            }`}
-                          >
-                            <span
-                              className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full shadow transform transition-transform ${
-                                banner.activeStatus
-                                  ? "translate-x-5"
-                                  : "translate-x-0"
-                              }`}
+              </thead>
+              <tbody className="divide-y divide-neutral-900/[0.08] dark:divide-white/[0.08]">
+                {filteredBanners.length === 0 ? (
+                  <tr>
+                    <td colSpan="6" className="text-center py-12">
+                      <Package
+                        className="w-10 h-10 text-[#737373] dark:text-[#85858b] mx-auto mb-2"
+                        strokeWidth={1.5}
+                      />
+                      <p className="text-[13px] text-[#737373] dark:text-[#85858b]">
+                        No banners found
+                      </p>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredBanners.map((banner, idx) => {
+                    const imageUrl = getImageUrl(banner.addImgUrl);
+                    return (
+                      <tr
+                        key={banner._id || banner.id || idx}
+                        className="hover:bg-[#fafafa] dark:hover:bg-[#232325]/60 transition-colors"
+                      >
+                        <td className="px-4 py-3 font-mono tabular-nums text-[#737373] dark:text-[#85858b]">
+                          {(page - 1) * limit + idx + 1}
+                        </td>
+                        <td className="px-4 py-3">
+                          {imageUrl ? (
+                            <img
+                              src={imageUrl}
+                              alt={banner.addDescription || "Banner"}
+                              className="w-40 h-14 object-cover rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] cursor-pointer"
+                              onClick={() => handleView(banner)}
+                              onError={(e) => {
+                                e.target.onerror = null;
+                                e.target.style.display = "none";
+                              }}
                             />
+                          ) : (
+                            <div className="w-40 h-14 bg-[#f4f4f5] dark:bg-[#232325] rounded-[8px] flex items-center justify-center">
+                              <ImageIcon
+                                className="w-5 h-5 text-[#737373] dark:text-[#85858b]"
+                                strokeWidth={1.5}
+                              />
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 font-medium">
+                          {banner.addDescription || "—"}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="font-mono tabular-nums text-[12px] px-2.5 py-0.5 rounded-[6px] bg-[#f4f4f5] dark:bg-[#232325] border border-neutral-900/[0.08] dark:border-white/[0.08]">
+                            #{banner.addNumber || "N/A"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <label className="relative inline-flex items-center cursor-pointer">
+                            <input
+                              type="checkbox"
+                              className="sr-only peer"
+                              checked={!!banner.activeStatus}
+                              onChange={() =>
+                                handleToggleStatus(banner._id || banner.id, banner.activeStatus)
+                              }
+                              disabled={togglingId === (banner._id || banner.id)}
+                            />
+                            <div
+                              className={`w-10 h-5 rounded-full relative transition-colors ${
+                                banner.activeStatus
+                                  ? "bg-[#059669]"
+                                  : "bg-[#d4d4d8] dark:bg-[#3f3f46]"
+                              } ${togglingId === (banner._id || banner.id) ? "opacity-50" : ""}`}
+                            >
+                              <span
+                                className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full transition-transform ${
+                                  banner.activeStatus ? "translate-x-5" : "translate-x-0"
+                                }`}
+                              />
+                            </div>
+                          </label>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleView(banner)}
+                              className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
+                              title="View"
+                            >
+                              <Eye className="w-4 h-4" strokeWidth={1.5} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(banner)}
+                              className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
+                              title="Edit"
+                            >
+                              <Edit className="w-4 h-4" strokeWidth={1.5} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(banner._id || banner.id)}
+                              className="p-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#dc2626] dark:text-[#e5484d] hover:bg-[#fef2f2] dark:hover:bg-[#2a1719] transition-colors"
+                              title="Delete"
+                            >
+                              <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                            </button>
                           </div>
-                        </label>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex gap-2">
-                          <button
-                            onClick={() => handleEdit(banner)}
-                            className="flex items-center gap-1 text-blue-600 hover:text-blue-700 px-2 py-1 rounded hover:bg-blue-50 transition"
-                          >
-                            <Edit className="w-4 h-4" /> Edit
-                          </button>
-                          <button
-                            onClick={() =>
-                              handleDelete(banner._id || banner.id)
-                            }
-                            className="flex items-center gap-1 text-red-500 hover:text-red-600 px-2 py-1 rounded hover:bg-red-50 transition"
-                          >
-                            <Trash2 className="w-4 h-4" /> Delete
-                          </button>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <button
-                          onClick={() => handleView(banner)}
-                          className="flex items-center gap-1 text-emerald-600 hover:text-emerald-700 px-2 py-1 rounded hover:bg-emerald-50 transition"
-                        >
-                          <Eye className="w-4 h-4" /> View
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
       {/* Pagination */}
-      <div className="mt-6 flex justify-between items-center text-sm text-gray-600">
-        <p>Page {page} of {totalPages}</p>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setPage((p) => Math.max(p - 1, 1))}
-            disabled={page === 1}
-            className="px-4 py-2 border rounded-lg hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
-          >
-            Previous
-          </button>
-          <button
-            onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-            disabled={page === totalPages}
-            className="px-4 py-2 border rounded-lg hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition"
-          >
-            Next
-          </button>
+      {totalPages > 1 && (
+        <div className="mt-4 flex justify-between items-center text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+          <p className="font-mono tabular-nums">
+            Page {page} of {totalPages}
+          </p>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(p - 1, 1))}
+              disabled={page === 1}
+              className="px-3.5 py-1.5 border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[8px] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors"
+            >
+              Previous
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+              disabled={page === totalPages}
+              className="px-3.5 py-1.5 border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[8px] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-40 transition-colors"
+            >
+              Next
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* View Banner Modal */}
-      <Modal
+      <ModalShell
         isOpen={showViewModal}
         onClose={() => setShowViewModal(false)}
-        title="Banner Details"
-        size="full"
+        title="Banner details"
+        maxWidth="max-w-3xl"
       >
         {selectedBanner && (
-          <div className="space-y-6">
-            {/* Full Size Banner Image */}
-            <div className="w-full">
-              <p className="text-sm font-medium text-gray-500 mb-2">Banner Image</p>
-              <div className="w-full h-auto rounded-xl overflow-hidden border border-gray-200 bg-gray-50">
+          <div className="space-y-5 text-[13px]">
+            <div>
+              <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-2">
+                Banner image
+              </p>
+              <div className="w-full rounded-[12px] overflow-hidden border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
                 <img
                   src={getImageUrl(selectedBanner.addImgUrl)}
                   alt={selectedBanner.addDescription || "Banner"}
                   className="w-full h-auto max-h-[50vh] object-contain"
-                  onError={(e) => {
-                    e.target.onerror = null;
-                    e.target.src = "";
-                    e.target.parentElement.innerHTML = `
-                      <div class="w-full h-64 flex items-center justify-center bg-gray-100">
-                        <p class="text-gray-400">Image not available</p>
-                      </div>
-                    `;
-                  }}
                 />
               </div>
             </div>
 
-            {/* Banner Details */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-gray-50 rounded-xl p-4">
-                <p className="text-xs font-medium text-gray-500 uppercase mb-1">Banner Number</p>
-                <p className="text-lg font-semibold text-gray-800">#{selectedBanner.addNumber || "N/A"}</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] p-4">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                  Banner number
+                </p>
+                <p className="font-mono text-[16px] font-medium text-[#171717] dark:text-[#ededed]">
+                  #{selectedBanner.addNumber || "N/A"}
+                </p>
               </div>
 
-              <div className="bg-gray-50 rounded-xl p-4">
-                <p className="text-xs font-medium text-gray-500 uppercase mb-1">Status</p>
-                <span
-                  className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
-                    selectedBanner.activeStatus
-                      ? "bg-emerald-100 text-emerald-700"
-                      : "bg-red-100 text-red-700"
-                  }`}
-                >
-                  {selectedBanner.activeStatus ? "Active" : "Inactive"}
-                </span>
+              <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] p-4">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                  Status
+                </p>
+                <StatusDot
+                  tone={selectedBanner.activeStatus ? "success" : "danger"}
+                  label={selectedBanner.activeStatus ? "Active" : "Inactive"}
+                />
               </div>
 
-              <div className="bg-gray-50 rounded-xl p-4 md:col-span-2">
-                <p className="text-xs font-medium text-gray-500 uppercase mb-1">Description</p>
-                <p className="text-gray-800">{selectedBanner.addDescription || "No description provided"}</p>
+              <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] p-4 sm:col-span-2">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                  Description
+                </p>
+                <p className="text-[#171717] dark:text-[#ededed]">
+                  {selectedBanner.addDescription || "No description provided"}
+                </p>
               </div>
 
               {selectedBanner.addId && (
-                <div className="bg-gray-50 rounded-xl p-4">
-                  <p className="text-xs font-medium text-gray-500 uppercase mb-1">Banner ID</p>
-                  <p className="text-gray-800 font-mono text-sm">{selectedBanner.addId}</p>
+                <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] p-4">
+                  <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                    Banner ID
+                  </p>
+                  <p className="font-mono text-[#171717] dark:text-[#ededed]">
+                    {selectedBanner.addId}
+                  </p>
                 </div>
               )}
 
-              <div className="bg-gray-50 rounded-xl p-4">
-                <p className="text-xs font-medium text-gray-500 uppercase mb-1">Created At</p>
-                <p className="text-gray-800">
+              <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] p-4">
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b] mb-1">
+                  Created at
+                </p>
+                <p className="font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
                   {selectedBanner.createdAt
                     ? new Date(selectedBanner.createdAt).toLocaleString()
                     : "Unknown"}
@@ -773,108 +656,106 @@ const CarouselPage = () => {
             </div>
           </div>
         )}
-      </Modal>
+      </ModalShell>
 
-      {/* Add/Edit Modal */}
-      <Modal
-        isOpen={showAddModal}
-        onClose={closeModal}
-        title={editingId ? "Update Banner" : "Add New Banner"}
-        size="md"
+      {/* Add/Edit Banner Drawer */}
+      <DrawerShell
+        isOpen={showAddDrawer}
+        onClose={closeDrawer}
+        title={editingId ? "Update banner" : "Add banner"}
+        subtitle="Upload promotional banner artwork and set display order"
+        width="max-w-md"
       >
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Image Upload */}
+        <form onSubmit={handleSubmit} className="space-y-4 text-[13px]">
           <ImageUpload
             onImageSelect={setBannerImage}
             currentImage={bannerImage}
             loading={loading}
           />
           {formErrors.image && (
-            <p className="text-red-500 text-sm">{formErrors.image}</p>
+            <p className="text-[12px] text-[#dc2626] dark:text-[#e5484d]">{formErrors.image}</p>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <FormField label="Banner ID" required>
-              <Input
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                Banner ID <span className="text-[#dc2626]">*</span>
+              </label>
+              <input
                 type="text"
-                placeholder="e.g., banner_1, promo_1..."
+                placeholder="e.g., banner_1"
                 value={formData.addId}
-                onChange={(e) =>
-                  setFormData({ ...formData, addId: e.target.value })
-                }
-                error={formErrors.addId}
+                onChange={(e) => setFormData({ ...formData, addId: e.target.value })}
+                className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] font-mono text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
               />
-            </FormField>
+              {formErrors.addId && (
+                <p className="text-[12px] text-[#dc2626] mt-1">{formErrors.addId}</p>
+              )}
+            </div>
 
-            <FormField label="Banner Number" required>
-              <Input
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                Banner number <span className="text-[#dc2626]">*</span>
+              </label>
+              <input
                 type="text"
-                placeholder="e.g., 1, 2, 3..."
+                placeholder="e.g., 1, 2, 3"
                 value={formData.addNumber}
-                onChange={(e) =>
-                  setFormData({ ...formData, addNumber: e.target.value })
-                }
-                error={formErrors.addNumber}
+                onChange={(e) => setFormData({ ...formData, addNumber: e.target.value })}
+                className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] font-mono text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
               />
-            </FormField>
-
-            <FormField label="Description">
-              <Input
-                type="text"
-                placeholder="Banner description"
-                value={formData.addDescription}
-                onChange={(e) =>
-                  setFormData({ ...formData, addDescription: e.target.value })
-                }
-              />
-            </FormField>
+              {formErrors.addNumber && (
+                <p className="text-[12px] text-[#dc2626] mt-1">{formErrors.addNumber}</p>
+              )}
+            </div>
           </div>
 
-          {/* Active Status Toggle */}
-          <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Description
+            </label>
+            <input
+              type="text"
+              placeholder="Banner description"
+              value={formData.addDescription}
+              onChange={(e) => setFormData({ ...formData, addDescription: e.target.value })}
+              className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
+            />
+          </div>
+
+          <div className="flex items-center justify-between rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] px-3 py-2.5">
+            <label htmlFor="activeStatus" className="text-[13px] font-medium text-[#171717] dark:text-[#ededed] cursor-pointer">
+              Banner is active
+            </label>
             <input
               type="checkbox"
               id="activeStatus"
               checked={!!formData.activeStatus}
-              onChange={(e) =>
-                setFormData({ ...formData, activeStatus: e.target.checked })
-              }
-              className="w-5 h-5 text-emerald-600 rounded focus:ring-emerald-500"
+              onChange={(e) => setFormData({ ...formData, activeStatus: e.target.checked })}
+              className="w-4 h-4 accent-[#059669] rounded"
             />
-            <label htmlFor="activeStatus" className="text-gray-700 cursor-pointer">
-              Banner is active
-            </label>
           </div>
 
-          {/* Form Actions */}
-          <div className="flex justify-end gap-3 pt-4 border-t">
+          <div className="flex justify-end gap-2 pt-4 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
             <button
               type="button"
-              onClick={closeModal}
-              className="px-6 py-2.5 border border-gray-300 text-gray-700 rounded-xl hover:bg-gray-50 transition font-medium"
+              onClick={closeDrawer}
+              className="px-4 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed] text-[13px] font-medium hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="px-6 py-2.5 bg-emerald-600 text-white rounded-xl hover:bg-emerald-700 transition font-medium flex items-center gap-2 disabled:opacity-50"
+              className="px-4 py-2 rounded-[8px] bg-[#059669] hover:bg-[#047857] text-white text-[13px] font-medium transition-colors disabled:opacity-50"
             >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                <>{editingId ? "Update Banner" : "Add Banner"}</>
-              )}
+              {loading ? "Saving..." : editingId ? "Update banner" : "Add banner"}
             </button>
           </div>
         </form>
-      </Modal>
-    </section>
+      </DrawerShell>
+    </PageContainer>
   );
 };
 
 export default CarouselPage;
-

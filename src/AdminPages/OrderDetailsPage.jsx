@@ -1,7 +1,5 @@
-// src/AdminPages/OrderDetailsPage.jsx
-import React, { useEffect, useState, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
 import {
   ArrowLeft,
   Package,
@@ -12,21 +10,15 @@ import {
   Calendar,
   DollarSign,
   ShoppingBag,
-  ChevronRight,
   ExternalLink,
   Loader2,
   CheckCircle,
-  XCircle,
-  Clock,
-  ShoppingCart,
   ChevronDown,
   Trash2,
   Printer,
   Store,
   KeyRound,
   ShieldCheck,
-  X,
-  FileText,
   Edit3,
   Truck,
   Send,
@@ -36,14 +28,21 @@ import {
 import { adminApi, API_URL } from "../api/adminApi";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
+import {
+  PageContainer,
+  PageHeader,
+  StatusDot,
+  ModalShell,
+  DrawerShell,
+} from "../components/AdminUI.jsx";
 
-const statusConfig = {
-  Pending: { className: "bg-yellow-100 text-yellow-700", icon: Clock },
-  Shipped: { className: "bg-blue-100 text-blue-700", icon: Package },
-  Confirmed: { className: "bg-cyan-100 text-cyan-700", icon: CheckCircle },
-  Processing: { className: "bg-purple-100 text-purple-700", icon: Loader2 },
-  Delivered: { className: "bg-green-100 text-green-700", icon: CheckCircle },
-  Cancelled: { className: "bg-red-100 text-red-700", icon: XCircle },
+const statusToneMap = {
+  Pending: "warning",
+  Confirmed: "info",
+  Processing: "neutral",
+  Shipped: "info",
+  Delivered: "success",
+  Cancelled: "danger",
 };
 
 const statusOptions = [
@@ -65,7 +64,6 @@ function OrderDetailsPage() {
   const [userMap, setUserMap] = useState({});
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
 
-  // Edit Delivery Address & Payment Method States
   const [isEditAddressOpen, setIsEditAddressOpen] = useState(false);
   const [addressForm, setAddressForm] = useState({
     street: "",
@@ -77,7 +75,6 @@ function OrderDetailsPage() {
   });
   const [savingAddress, setSavingAddress] = useState(false);
 
-  // Delivery App & Courier Dispatch States (#9)
   const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
   const [dispatchForm, setDispatchForm] = useState({
     carrier: "Steadfast Courier",
@@ -93,9 +90,15 @@ function OrderDetailsPage() {
 
   const handleOpenDispatchModal = async () => {
     setDispatchForm({
-      carrier: order?.carrier || order?.deliveryPartner?.partnerName || "Steadfast Courier",
+      carrier:
+        order?.carrier ||
+        order?.deliveryPartner?.partnerName ||
+        "Steadfast Courier",
       parcelWeight: order?.deliveryPartner?.weight || 0.5,
-      customNotes: order?.deliveryPartner?.courierNotes || order?.deliveryNotes || "Handle with care - Medicine parcel",
+      customNotes:
+        order?.deliveryPartner?.courierNotes ||
+        order?.deliveryNotes ||
+        "Handle with care - Medicine parcel",
       deliveryType: 24,
     });
     setIsDispatchModalOpen(true);
@@ -110,7 +113,10 @@ function OrderDetailsPage() {
   };
 
   const handleFetchLiveTracking = async () => {
-    const code = order?.trackingNumber || order?.deliveryPartner?.trackingCode || order?.orderId;
+    const code =
+      order?.trackingNumber ||
+      order?.deliveryPartner?.trackingCode ||
+      order?.orderId;
     if (!code) return;
     try {
       setFetchingTracking(true);
@@ -118,21 +124,23 @@ function OrderDetailsPage() {
       if (res.data?.success && res.data.consignment) {
         const c = res.data.consignment;
         Swal.fire({
-          title: "Live Parcel Tracking",
+          title: "Live parcel tracking",
           html: `<div style="text-align:left;font-size:13px;line-height:1.7;">
             <p><b>Order ID:</b> ${c.orderId}</p>
             <p><b>Carrier:</b> ${c.carrier}</p>
             <p><b>Tracking Code:</b> <span style="font-family:monospace;">${c.trackingCode || "N/A"}</span></p>
             <p><b>Consignment ID:</b> <span style="font-family:monospace;">${c.consignmentId || "N/A"}</span></p>
-            <p><b>Courier Status:</b> <span style="text-transform:uppercase;font-weight:bold;color:#059669;">${c.deliveryStatus}</span></p>
+            <p><b>Courier Status:</b> <span style="font-weight:bold;color:#059669;">${c.deliveryStatus}</span></p>
             <p><b>Order Status:</b> ${c.orderStatus}</p>
           </div>`,
           icon: "info",
-          confirmButtonColor: "#10b981",
+          confirmButtonColor: "#059669",
         });
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "No live tracking consignment found");
+      toast.error(
+        err.response?.data?.message || "No live tracking consignment found"
+      );
     } finally {
       setFetchingTracking(false);
     }
@@ -144,11 +152,17 @@ function OrderDetailsPage() {
       setFetchingInvoice(true);
       const res = await adminApi.getOrderInvoice(order.orderId);
       if (res.data?.success && res.data.invoice) {
-        toast.success(`Official invoice ${res.data.invoice.invoiceNumber || order.orderId} verified`);
+        toast.success(
+          `Official invoice ${
+            res.data.invoice.invoiceNumber || order.orderId
+          } verified`
+        );
         setIsInvoiceOpen(true);
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to load backend invoice");
+      toast.error(
+        err.response?.data?.message || "Failed to load backend invoice"
+      );
     } finally {
       setFetchingInvoice(false);
     }
@@ -159,100 +173,100 @@ function OrderDetailsPage() {
     if (!order) return;
     try {
       setDispatchingDelivery(true);
-      const res = await adminApi.dispatchOrderToDeliveryApp(order.orderId, dispatchForm);
+      const res = await adminApi.dispatchOrderToDeliveryApp(
+        order.orderId,
+        dispatchForm
+      );
       if (res.data?.success) {
         setOrder(res.data.order);
         setIsDispatchModalOpen(false);
         Swal.fire({
-          title: "Dispatched to Delivery App! 🚚",
+          title: "Dispatched to delivery app",
           html: `<div style="text-align: left; font-size: 13px; line-height: 1.6;">
             <p><b>Carrier:</b> ${res.data.dispatchResult.carrier}</p>
             <p><b>Consignment ID:</b> ${res.data.dispatchResult.consignmentId}</p>
             <p><b>Tracking Code:</b> <span style="font-family: monospace; color: #059669; font-weight: bold;">${res.data.dispatchResult.trackingCode}</span></p>
-            <p style="color: #059669; font-weight: bold; margin-top: 10px;">Order delivery data has been passed to the delivery app successfully.</p>
+            <p style="color: #059669; font-weight: 500; margin-top: 10px;">Order delivery data has been passed to the delivery app successfully.</p>
           </div>`,
           icon: "success",
-          confirmButtonColor: "#10b981",
+          confirmButtonColor: "#059669",
         });
-        toast.success(`Dispatched via ${res.data.dispatchResult.carrier}!`);
+        toast.success(`Dispatched via ${res.data.dispatchResult.carrier}`);
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to dispatch order to delivery app");
+      toast.error(
+        err.response?.data?.message ||
+          "Failed to dispatch order to delivery app"
+      );
     } finally {
       setDispatchingDelivery(false);
     }
   };
 
   useEffect(() => {
-    const fetchOrder = async () => {
+    let cancelled = false;
+    const safetyTimer = setTimeout(() => {
+      if (!cancelled) setLoading(false);
+    }, 5000);
+
+    const fetchOrderAndUsers = async () => {
+      setLoading(true);
       try {
-        setLoading(true);
-        const response = await adminApi.getOrderById(orderId);
-        if (response.data.success) {
-          setOrder(response.data.order);
+        const [orderResult, usersResult] = await Promise.allSettled([
+          adminApi.getOrderById(orderId),
+          adminApi.getUsers(1, 200),
+        ]);
+
+        if (cancelled) return;
+
+        if (orderResult.status === "fulfilled") {
+          if (orderResult.value?.data?.success) {
+            setOrder(orderResult.value.data.order);
+          } else {
+            toast.error("Order not found");
+          }
         } else {
-          toast.error("Order not found");
+          console.error("Error fetching order:", orderResult.reason);
+          toast.error("Failed to load order details");
+        }
+
+        if (usersResult.status === "fulfilled") {
+          const usersList =
+            usersResult.value?.data?.users ||
+            usersResult.value?.data?.data ||
+            [];
+          const map = {};
+          usersList.forEach((u) => {
+            if (u?._id) map[u._id] = u;
+          });
+          if (Object.keys(map).length > 0) {
+            setUserMap(map);
+          }
         }
       } catch (error) {
-        console.error("Error fetching order:", error);
-        toast.error("Failed to load order details");
+        console.error("Error loading order details:", error);
       } finally {
-        setLoading(false);
+        clearTimeout(safetyTimer);
+        if (!cancelled) setLoading(false);
       }
     };
-    fetchOrder();
+
+    fetchOrderAndUsers();
+    return () => {
+      cancelled = true;
+      clearTimeout(safetyTimer);
+    };
   }, [orderId]);
-
-  useEffect(() => {
-    const fetchUsersMap = async () => {
-      try {
-        const limit = 200;
-        let pageNumber = 1;
-        let totalPages = 1;
-        const allUsers = [];
-
-        do {
-          const res = await adminApi.getUsers(pageNumber, limit);
-          const usersList = res?.data?.users || res?.data?.data || [];
-          allUsers.push(...usersList);
-
-          totalPages =
-            res?.data?.totalPages || res?.data?.pagination?.totalPages || 1;
-
-          if (!res?.data?.totalPages && usersList.length < limit) {
-            break;
-          }
-
-          pageNumber += 1;
-        } while (pageNumber <= totalPages && pageNumber <= 20);
-
-        const map = {};
-        allUsers.forEach((user) => {
-          if (user?._id) {
-            map[user._id] = user;
-          }
-        });
-
-        if (Object.keys(map).length > 0) {
-          setUserMap(map);
-        }
-      } catch (error) {
-        console.error("Error loading users:", error);
-      }
-    };
-
-    fetchUsersMap();
-  }, []);
 
   const handleDeleteOrder = async () => {
     const result = await Swal.fire({
-      title: "Delete Order?",
+      title: "Delete order",
       text: "Are you sure you want to permanently delete this order? This action cannot be undone.",
       icon: "warning",
       showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: "Yes, Delete",
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Delete",
       cancelButtonText: "Cancel",
     });
 
@@ -264,10 +278,10 @@ function OrderDetailsPage() {
 
       if (response.data.success) {
         Swal.fire({
-          title: "Order Deleted",
+          title: "Order deleted",
           text: "The order has been removed.",
           icon: "success",
-          confirmButtonColor: "#10b981",
+          confirmButtonColor: "#059669",
         });
         toast.success("Order deleted successfully");
         navigate("/orders-list");
@@ -289,13 +303,13 @@ function OrderDetailsPage() {
     }
 
     const result = await Swal.fire({
-      title: "Update Order Status?",
+      title: "Update order status",
       text: `Change order status to "${newStatus}"?`,
       icon: "question",
       showCancelButton: true,
-      confirmButtonColor: "#10b981",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: "Yes, Update",
+      confirmButtonColor: "#059669",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Update",
       cancelButtonText: "Cancel",
     });
 
@@ -323,33 +337,40 @@ function OrderDetailsPage() {
 
   const handleConfirmDeliveryWithOtp = async () => {
     const { value: inputOtp } = await Swal.fire({
-      title: "Confirm Delivery with OTP",
+      title: "Confirm delivery with OTP",
       input: "text",
-      inputLabel: `Enter Customer's Delivery OTP (Expected: ${order.deliveryOtp || order.deliveryVerificationCode || "Sent to customer"}):`,
+      inputLabel: `Enter customer's delivery OTP (Expected: ${
+        order.deliveryOtp ||
+        order.deliveryVerificationCode ||
+        "Sent to customer"
+      }):`,
       inputPlaceholder: "Enter 6-digit OTP code",
       inputValue: order.deliveryOtp || "",
       showCancelButton: true,
-      confirmButtonColor: "#10b981",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: "Verify & Mark Delivered",
+      confirmButtonColor: "#059669",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Verify and mark delivered",
       cancelButtonText: "Cancel",
       inputValidator: (val) => {
-        if (!val || !val.trim()) return "Delivery OTP is required!";
+        if (!val || !val.trim()) return "Delivery OTP is required";
       },
     });
 
     if (inputOtp) {
       try {
         setUpdating(true);
-        const res = await adminApi.confirmOrderDelivery(order.orderId, inputOtp.trim());
+        const res = await adminApi.confirmOrderDelivery(
+          order.orderId,
+          inputOtp.trim()
+        );
         if (res.data?.success) {
           Swal.fire({
-            title: "Delivery Confirmed!",
-            text: `Order #${order.orderId} is confirmed and marked as Delivered!`,
+            title: "Delivery confirmed",
+            text: `Order #${order.orderId} is confirmed and marked as Delivered.`,
             icon: "success",
-            confirmButtonColor: "#10b981",
+            confirmButtonColor: "#059669",
           });
-          toast.success("Delivery verified with OTP successfully!");
+          toast.success("Delivery verified with OTP successfully");
           setOrder((prev) => ({
             ...prev,
             orderStatus: "Delivered",
@@ -357,7 +378,10 @@ function OrderDetailsPage() {
           }));
         }
       } catch (err) {
-        toast.error(err.response?.data?.message || "Invalid OTP code or confirmation failed");
+        toast.error(
+          err.response?.data?.message ||
+            "Invalid OTP code or confirmation failed"
+        );
       } finally {
         setUpdating(false);
       }
@@ -369,7 +393,10 @@ function OrderDetailsPage() {
       street: order.shippingAddress?.street || "",
       city: order.shippingAddress?.city || "",
       state: order.shippingAddress?.state || "",
-      zipCode: order.shippingAddress?.zipCode || order.shippingAddress?.postalCode || "",
+      zipCode:
+        order.shippingAddress?.zipCode ||
+        order.shippingAddress?.postalCode ||
+        "",
       country: order.shippingAddress?.country || "Bangladesh",
       paymentMethod: order.paymentMethod || "cash_on_delivery",
     });
@@ -408,42 +435,88 @@ function OrderDetailsPage() {
           },
           paymentMethod: addressForm.paymentMethod,
         }));
-        toast.success("Delivery details updated successfully!");
+        toast.success("Delivery details updated successfully");
         setIsEditAddressOpen(false);
       } else {
         toast.error(res.data?.message || "Failed to update order details");
       }
     } catch (err) {
       console.error("Failed to update order details:", err);
-      toast.error(err.response?.data?.message || "Failed to update order details");
+      toast.error(
+        err.response?.data?.message || "Failed to update order details"
+      );
     } finally {
       setSavingAddress(false);
     }
   };
 
-  if (loading) {
+  const headerActions = (
+    <>
+      <button
+        type="button"
+        onClick={() => navigate("/orders-list")}
+        className="h-9 px-3.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] flex items-center gap-1.5 transition-colors duration-150"
+      >
+        <ArrowLeft className="w-4 h-4" strokeWidth={1.5} />
+        <span>Back to orders</span>
+      </button>
+
+      {order && (
+        <button
+          type="button"
+          onClick={() => setIsInvoiceOpen(true)}
+          className="h-9 px-3.5 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium flex items-center gap-1.5 hover:opacity-90 transition-opacity duration-150"
+        >
+          <Printer className="w-4 h-4" strokeWidth={1.5} />
+          <span>Invoice</span>
+        </button>
+      )}
+    </>
+  );
+
+  if (loading && !order) {
     return (
-      <div className="flex justify-center items-center min-h-[400px]">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-12 h-12 border-4 border-emerald-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-gray-600 font-medium">Loading order details...</p>
+      <PageContainer>
+        <PageHeader
+          title="Order details"
+          subtitle={`Order #${orderId}`}
+          syncing={true}
+          actions={headerActions}
+        />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="lg:col-span-2 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-6 space-y-4">
+            <div className="h-5 w-40 rounded bg-neutral-900/[0.06] dark:bg-white/[0.06]" />
+            <div className="h-20 rounded-[8px] bg-neutral-900/[0.04] dark:bg-white/[0.04]" />
+            <div className="h-20 rounded-[8px] bg-neutral-900/[0.04] dark:bg-white/[0.04]" />
+          </div>
+          <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-6 space-y-3">
+            <div className="h-5 w-32 rounded bg-neutral-900/[0.06] dark:bg-white/[0.06]" />
+            <div className="h-12 rounded-[8px] bg-neutral-900/[0.04] dark:bg-white/[0.04]" />
+            <div className="h-12 rounded-[8px] bg-neutral-900/[0.04] dark:bg-white/[0.04]" />
+          </div>
         </div>
-      </div>
+      </PageContainer>
     );
   }
 
-  if (!order) {
+  if (!loading && !order) {
     return (
-      <div className="flex flex-col justify-center items-center min-h-[400px] gap-4">
-        <Package className="w-16 h-16 text-gray-300" />
-        <p className="text-xl text-gray-500">Order not found</p>
-        <button
-          onClick={() => navigate("/orders-list")}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 transition"
-        >
-          <ArrowLeft className="w-4 h-4" /> Back to Orders
-        </button>
-      </div>
+      <PageContainer>
+        <PageHeader
+          title="Order details"
+          subtitle="Order record could not be loaded"
+          actions={headerActions}
+        />
+        <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] py-16 text-center">
+          <Package
+            className="w-8 h-8 mx-auto mb-2 text-[#737373] dark:text-[#85858b] opacity-50"
+            strokeWidth={1.5}
+          />
+          <p className="text-[14px] font-medium text-[#171717] dark:text-[#ededed]">
+            Order not found
+          </p>
+        </div>
+      </PageContainer>
     );
   }
 
@@ -452,7 +525,6 @@ function OrderDetailsPage() {
     shippingAddress,
     items,
     totalAmount,
-    orderStatus,
     paymentMethod,
     createdAt,
     guestInfo,
@@ -463,7 +535,7 @@ function OrderDetailsPage() {
 
   const isGuest = isGuestOrder || (!userId && guestInfo);
   const customerName = isGuest
-    ? guestInfo?.name || "Guest Customer"
+    ? guestInfo?.name || "Guest customer"
     : (() => {
         const userIdValue = typeof userId === "string" ? userId : userId?._id;
         const userFromMap = userIdValue ? userMap[userIdValue] : null;
@@ -479,78 +551,61 @@ function OrderDetailsPage() {
       })();
 
   const customerEmail = isGuest
-    ? guestInfo?.email || "-"
-    : userId?.email || "-";
+    ? guestInfo?.email || "—"
+    : userId?.email || "—";
   const customerPhone = isGuest
-    ? guestInfo?.phone || "-"
-    : userId?.phone || "-";
+    ? guestInfo?.phone || "—"
+    : userId?.phone || "—";
+
+  const subtotal =
+    items?.reduce((sum, item) => sum + item.price * item.quantity, 0) || 0;
 
   return (
-    <div className="p-4 md:p-6 max-w-7xl mx-auto space-y-6">
-      {/* Top Back & Print Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <button
-          onClick={() => navigate("/orders-list")}
-          className="flex items-center gap-2 text-gray-600 hover:text-gray-900 px-3 md:px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200 transition text-sm"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Back to Orders</span>
-        </button>
-
-        <button
-          onClick={() => setIsInvoiceOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-bold text-sm shadow transition"
-        >
-          <Printer className="w-4 h-4" /> Print / View Invoice
-        </button>
-      </div>
-
-      {/* Header Banner */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-700 p-6 text-white shadow-lg"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl font-bold">Order Details</h1>
-              {isGuest && (
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-400 text-amber-950 uppercase">
-                  Guest Order
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-emerald-100 text-sm font-mono">{order.orderId}</p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3">
-            {/* Delivery OTP badge */}
+    <PageContainer>
+      <PageHeader
+        title={`Order ${order.orderId}`}
+        subtitle={
+          <span className="inline-flex items-center gap-2 font-mono text-[12px] tabular-nums">
+            <span>{new Date(createdAt).toLocaleString()}</span>
+            {isGuest && (
+              <span className="px-2 py-0.5 rounded-[6px] bg-amber-500/10 text-[#d97706] dark:text-[#f59e0b]">
+                Guest order
+              </span>
+            )}
+          </span>
+        }
+        syncing={loading}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
             {(deliveryOtp || deliveryVerificationCode) && (
-              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/20 backdrop-blur-md text-white text-xs font-mono font-bold">
-                <KeyRound className="w-3.5 h-3.5 text-yellow-300" />
-                Delivery OTP: {deliveryOtp || deliveryVerificationCode}
-              </div>
+              <span className="h-9 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] font-mono text-[12px] text-[#171717] dark:text-[#ededed] inline-flex items-center gap-1.5">
+                <KeyRound
+                  className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
+                  strokeWidth={1.5}
+                />
+                <span>OTP: {deliveryOtp || deliveryVerificationCode}</span>
+              </span>
             )}
 
-            {order.orderStatus !== "Delivered" && (deliveryOtp || deliveryVerificationCode) && (
-              <button
-                onClick={handleConfirmDeliveryWithOtp}
-                disabled={updating}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-amber-950 font-bold text-xs shadow transition disabled:opacity-50"
-              >
-                <CheckCircle className="w-3.5 h-3.5" /> Confirm Delivery with OTP
-              </button>
-            )}
+            {order.orderStatus !== "Delivered" &&
+              (deliveryOtp || deliveryVerificationCode) && (
+                <button
+                  type="button"
+                  onClick={handleConfirmDeliveryWithOtp}
+                  disabled={updating}
+                  className="h-9 px-3 rounded-[8px] bg-[#059669] hover:opacity-90 text-white text-[13px] font-medium flex items-center gap-1.5 disabled:opacity-50 transition-opacity duration-150"
+                >
+                  <CheckCircle className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Confirm OTP delivery</span>
+                </button>
+              )}
 
-            <div className="relative inline-block">
+            <div className="relative">
               <select
                 value={order.orderStatus}
                 onChange={(e) => handleStatusChange(e.target.value)}
                 disabled={updating}
-                className={`appearance-none cursor-pointer px-4 py-2 pr-8 rounded-full text-sm font-semibold outline-none transition ${
-                  statusConfig[order.orderStatus]?.className || "bg-gray-100 text-gray-700"
-                } ${updating ? "opacity-50 cursor-not-allowed" : "hover:shadow-lg"}`}
+                className="appearance-none h-9 pl-3 pr-8 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[13px] font-medium text-[#171717] dark:text-[#ededed] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#059669] disabled:opacity-50"
               >
                 {statusOptions.map((status) => (
                   <option key={status} value={status}>
@@ -558,30 +613,58 @@ function OrderDetailsPage() {
                   </option>
                 ))}
               </select>
+              <ChevronDown
+                className="w-3.5 h-3.5 text-[#737373] dark:text-[#85858b] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                strokeWidth={1.5}
+              />
             </div>
+
+            {headerActions}
           </div>
+        }
+      />
+
+      {/* Status Strip */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] px-4 py-3">
+        <div className="flex items-center gap-4">
+          <StatusDot
+            tone={statusToneMap[order.orderStatus] || "neutral"}
+            label={order.orderStatus}
+          />
+          <span className="text-[12px] text-[#737373] dark:text-[#85858b]">
+            Payment:{" "}
+            <span className="text-[#171717] dark:text-[#ededed] capitalize">
+              {paymentMethod?.replace(/_/g, " ") || "Cash on delivery"}
+            </span>
+          </span>
         </div>
-      </motion.div>
+        <div className="font-mono text-[14px] tabular-nums font-medium text-[#171717] dark:text-[#ededed]">
+          Total: ৳{totalAmount?.toFixed(2)}
+        </div>
+      </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Product Details & Sourcing Info */}
+        {/* Left: Items & Address */}
         <div className="lg:col-span-2 space-y-6">
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
-            <h2 className="text-lg font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <ShoppingBag className="w-5 h-5 text-emerald-600" />
-              Ordered Items & Store Sourcing ({items?.length || 0})
+          <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-6">
+            <h2 className="text-[15px] font-medium text-[#171717] dark:text-[#ededed] mb-4 flex items-center gap-2">
+              <ShoppingBag
+                className="w-4 h-4 text-[#737373] dark:text-[#85858b]"
+                strokeWidth={1.5}
+              />
+              <span>Ordered items and store sourcing ({items?.length || 0})</span>
             </h2>
 
-            <div className="space-y-4">
+            <div className="space-y-3">
               {items?.map((item, idx) => {
                 const storeOwner = item.productId?.storeOwner;
                 return (
                   <div
                     key={idx}
-                    className="p-4 bg-gray-50 rounded-xl border border-gray-100 space-y-3"
+                    className="p-4 rounded-[10px] border border-neutral-900/[0.06] dark:border-white/[0.06] bg-[#fafafa] dark:bg-[#141415] space-y-3"
                   >
-                    <div className="flex items-center gap-4">
-                      <div className="w-16 h-16 bg-white rounded-lg overflow-hidden border border-gray-200 flex-shrink-0">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-12 h-12 bg-white dark:bg-[#19191b] rounded-[8px] overflow-hidden border border-neutral-900/[0.08] dark:border-white/[0.08] shrink-0 flex items-center justify-center">
                         {item.image ? (
                           <img
                             src={
@@ -593,51 +676,55 @@ function OrderDetailsPage() {
                             className="w-full h-full object-cover"
                           />
                         ) : (
-                          <div className="w-full h-full flex items-center justify-center bg-gray-100">
-                            <Package className="w-8 h-8 text-gray-400" />
-                          </div>
+                          <Package
+                            className="w-5 h-5 text-[#737373] dark:text-[#85858b]"
+                            strokeWidth={1.5}
+                          />
                         )}
                       </div>
 
                       <div className="flex-1 min-w-0">
-                        <h3 className="font-bold text-gray-800 text-base truncate">
+                        <h3 className="text-[14px] font-medium text-[#171717] dark:text-[#ededed] truncate">
                           {item.name}
                         </h3>
-                        <p className="text-xs text-gray-500 mt-0.5">
-                          Qty: <strong className="text-gray-800">{item.quantity}</strong> × ৳
-                          {item.price?.toFixed(2)}
+                        <p className="font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b] mt-0.5">
+                          Qty: {item.quantity} × ৳{item.price?.toFixed(2)}
                         </p>
                       </div>
 
-                      <div className="text-right">
-                        <p className="font-bold text-emerald-600 text-base">
-                          ৳{(item.price * item.quantity)?.toFixed(2)}
-                        </p>
+                      <div className="text-right font-mono tabular-nums text-[14px] font-medium text-[#171717] dark:text-[#ededed]">
+                        ৳{(item.price * item.quantity)?.toFixed(2)}
                       </div>
                     </div>
 
-                    {/* Sourcing Store Owner info (Criteria 3 & 4 sourcing) */}
                     {storeOwner ? (
-                      <div className="bg-teal-50 border border-teal-200 rounded-lg p-2.5 text-xs flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-teal-900">
-                          <Store className="w-4 h-4 text-teal-700 flex-shrink-0" />
+                      <div className="px-3 py-2 rounded-[8px] border border-[#059669]/20 bg-[#059669]/[0.06] text-[12px] flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 text-[#171717] dark:text-[#ededed]">
+                          <Store
+                            className="w-4 h-4 text-[#059669] dark:text-[#10b981] shrink-0"
+                            strokeWidth={1.5}
+                          />
                           <div>
-                            <span className="font-bold">
+                            <span className="font-medium">
                               Sourced from: {storeOwner.storeName}
                             </span>
-                            <span className="text-teal-700 block text-[11px]">
-                              Owner: {storeOwner.ownerName} &bull; Phone: {storeOwner.phone}
+                            <span className="text-[#525252] dark:text-[#a1a1a6] block text-[11px]">
+                              Owner: {storeOwner.ownerName} • Phone:{" "}
+                              {storeOwner.phone}
                             </span>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-teal-200 text-teal-800 uppercase">
-                          External Store
+                        <span className="font-mono text-[11px] px-2 py-0.5 rounded-[6px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[#059669] dark:text-[#10b981]">
+                          External store
                         </span>
                       </div>
                     ) : (
-                      <div className="text-[11px] text-gray-400 flex items-center gap-1.5">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                        Supplied from MediSynthia Central Warehouse
+                      <div className="text-[12px] text-[#737373] dark:text-[#85858b] flex items-center gap-1.5">
+                        <ShieldCheck
+                          className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
+                          strokeWidth={1.5}
+                        />
+                        <span>Supplied from MediSynthia Central Warehouse</span>
                       </div>
                     )}
                   </div>
@@ -645,181 +732,230 @@ function OrderDetailsPage() {
               })}
             </div>
 
-            {/* Order Totals Summary */}
-            <div className="mt-6 pt-4 border-t border-gray-100 flex justify-end">
-              <div className="w-64 space-y-2 text-sm text-gray-600">
-                <div className="flex justify-between">
+            {/* Totals */}
+            <div className="mt-6 pt-4 border-t border-neutral-900/[0.08] dark:border-white/[0.08] flex justify-end">
+              <div className="w-64 space-y-2 text-[13px]">
+                <div className="flex justify-between text-[#525252] dark:text-[#a1a1a6]">
                   <span>Subtotal</span>
-                  <span className="font-medium text-gray-800">
-                    ৳
-                    {(
-                      items?.reduce((sum, item) => sum + item.price * item.quantity, 0) || 0
-                    ).toFixed(2)}
+                  <span className="font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
+                    ৳{subtotal.toFixed(2)}
                   </span>
                 </div>
-                <div className="flex justify-between">
-                  <span>Delivery Charge</span>
-                  <span className="font-medium text-gray-800">
+                <div className="flex justify-between text-[#525252] dark:text-[#a1a1a6]">
+                  <span>Delivery charge</span>
+                  <span className="font-mono tabular-nums text-[#171717] dark:text-[#ededed]">
                     ৳{(order.deliveryCharge || 120).toFixed(2)}
                   </span>
                 </div>
                 {order.couponDiscount ? (
-                  <div className="flex justify-between text-emerald-600 font-semibold">
-                    <span>Coupon Discount</span>
-                    <span>-৳{Number(order.couponDiscount).toFixed(2)}</span>
+                  <div className="flex justify-between text-[#059669] dark:text-[#10b981]">
+                    <span>Coupon discount</span>
+                    <span className="font-mono tabular-nums">
+                      -৳{Number(order.couponDiscount).toFixed(2)}
+                    </span>
                   </div>
                 ) : null}
-                <div className="flex justify-between font-bold text-lg text-gray-900 pt-2 border-t border-gray-200">
-                  <span>Grand Total</span>
-                  <span className="text-emerald-600">৳{totalAmount?.toFixed(2)}</span>
+                <div className="flex justify-between pt-2 border-t border-neutral-900/[0.08] dark:border-white/[0.08] text-[15px] font-medium text-[#171717] dark:text-[#ededed]">
+                  <span>Grand total</span>
+                  <span className="font-mono tabular-nums text-[#059669] dark:text-[#10b981]">
+                    ৳{totalAmount?.toFixed(2)}
+                  </span>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Shipping Address */}
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
+          <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-6">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-emerald-600" /> Delivery Address
+              <h2 className="text-[15px] font-medium text-[#171717] dark:text-[#ededed] flex items-center gap-2">
+                <MapPin
+                  className="w-4 h-4 text-[#737373] dark:text-[#85858b]"
+                  strokeWidth={1.5}
+                />
+                <span>Delivery address</span>
               </h2>
               <button
+                type="button"
                 onClick={handleOpenEditAddress}
-                className="flex items-center gap-1.5 px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-semibold transition border border-emerald-200"
+                className="h-8 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] flex items-center gap-1.5 transition-colors duration-150"
               >
-                <Edit3 className="w-3.5 h-3.5" /> Edit Details
+                <Edit3 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                <span>Edit details</span>
               </button>
             </div>
-            <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-100 text-sm">
-              <p className="font-semibold text-gray-800">{shippingAddress?.street}</p>
-              <p className="text-gray-600 mt-1">
-                {shippingAddress?.city}, {shippingAddress?.state} {shippingAddress?.zipCode}
+            <div className="p-4 rounded-[10px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.06] dark:border-white/[0.06] text-[13px] space-y-1">
+              <p className="font-medium text-[#171717] dark:text-[#ededed]">
+                {shippingAddress?.street || "—"}
               </p>
-              <p className="text-gray-600">{shippingAddress?.country || "Bangladesh"}</p>
+              <p className="text-[#525252] dark:text-[#a1a1a6]">
+                {[
+                  shippingAddress?.city,
+                  shippingAddress?.state,
+                  shippingAddress?.zipCode,
+                ]
+                  .filter(Boolean)
+                  .join(", ") || "—"}
+              </p>
+              <p className="text-[#737373] dark:text-[#85858b]">
+                {shippingAddress?.country || "Bangladesh"}
+              </p>
             </div>
           </div>
         </div>
 
-        {/* Customer Sidebar */}
+        {/* Right: Customer & Delivery Integration */}
         <div className="space-y-6">
-          <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 space-y-4">
-            <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-              <User className="w-5 h-5 text-emerald-600" /> Customer Information
+          <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-6 space-y-4">
+            <h2 className="text-[15px] font-medium text-[#171717] dark:text-[#ededed] flex items-center gap-2">
+              <User
+                className="w-4 h-4 text-[#737373] dark:text-[#85858b]"
+                strokeWidth={1.5}
+              />
+              <span>Customer information</span>
             </h2>
 
-            <div className="space-y-3 text-sm">
-              <div className="p-3 bg-gray-50 rounded-xl flex items-center gap-3">
-                <div className="w-10 h-10 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center font-bold">
+            <div className="space-y-2.5 text-[13px]">
+              <div className="p-3 rounded-[10px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.06] dark:border-white/[0.06] flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-[#059669]/10 text-[#059669] dark:text-[#10b981] flex items-center justify-center font-medium shrink-0">
                   {customerName.charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="font-bold text-gray-900 truncate">{customerName}</p>
-                  <p className="text-xs text-gray-500">
-                    {isGuest ? "Guest Customer" : "Registered User"}
+                  <p className="font-medium text-[#171717] dark:text-[#ededed] truncate">
+                    {customerName}
+                  </p>
+                  <p className="text-[12px] text-[#737373] dark:text-[#85858b]">
+                    {isGuest ? "Guest customer" : "Registered user"}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
-                <Mail className="w-4 h-4 text-gray-400" />
-                <span className="text-gray-800 text-xs truncate">{customerEmail}</span>
+              <div className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] text-[#525252] dark:text-[#a1a1a6]">
+                <Mail className="w-4 h-4 text-[#737373] dark:text-[#85858b] shrink-0" strokeWidth={1.5} />
+                <span className="truncate text-[12px]">{customerEmail}</span>
               </div>
 
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
-                <Phone className="w-4 h-4 text-gray-400" />
-                <span className="text-gray-800 text-xs">{customerPhone}</span>
+              <div className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] text-[#525252] dark:text-[#a1a1a6]">
+                <Phone className="w-4 h-4 text-[#737373] dark:text-[#85858b] shrink-0" strokeWidth={1.5} />
+                <span className="font-mono text-[12px]">{customerPhone}</span>
               </div>
 
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
-                <Calendar className="w-4 h-4 text-gray-400" />
-                <span className="text-gray-800 text-xs">
+              <div className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] text-[#525252] dark:text-[#a1a1a6]">
+                <Calendar className="w-4 h-4 text-[#737373] dark:text-[#85858b] shrink-0" strokeWidth={1.5} />
+                <span className="font-mono text-[12px]">
                   {new Date(createdAt).toLocaleDateString()}
                 </span>
               </div>
 
-              <div className="flex items-center gap-3 p-3 bg-gray-50 rounded-xl">
-                <DollarSign className="w-4 h-4 text-gray-400" />
-                <span className="text-gray-800 text-xs capitalize">
-                  {paymentMethod?.replace(/_/g, " ") || "Cash on Delivery"}
+              <div className="flex items-center gap-2.5 px-3 py-2 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] text-[#525252] dark:text-[#a1a1a6]">
+                <DollarSign className="w-4 h-4 text-[#737373] dark:text-[#85858b] shrink-0" strokeWidth={1.5} />
+                <span className="text-[12px] capitalize">
+                  {paymentMethod?.replace(/_/g, " ") || "Cash on delivery"}
                 </span>
               </div>
             </div>
 
-            {/* Actions */}
-            <div className="space-y-2 pt-2 border-t border-gray-100">
+            <div className="space-y-2 pt-3 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
               {!isGuest && userId && (
                 <button
+                  type="button"
                   onClick={() => navigate(`/user/${userId?._id || userId}`)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow transition"
+                  className="w-full h-9 px-3 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity duration-150"
                 >
-                  <ExternalLink className="w-4 h-4" /> View Customer Profile
+                  <ExternalLink className="w-4 h-4" strokeWidth={1.5} />
+                  <span>View customer profile</span>
                 </button>
               )}
 
               <button
+                type="button"
                 onClick={handleDeleteOrder}
                 disabled={deleting}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold transition disabled:opacity-50"
+                className="w-full h-9 px-3 rounded-[8px] border border-[#dc2626]/20 text-[#dc2626] dark:text-[#e5484d] hover:bg-[#dc2626]/[0.06] text-[13px] font-medium flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors duration-150"
               >
-                <Trash2 className="w-4 h-4" /> Delete Order
+                <Trash2 className="w-4 h-4" strokeWidth={1.5} />
+                <span>Delete order</span>
               </button>
             </div>
           </div>
 
-          {/* Delivery App & Courier Integration Card (Criteria 9) */}
-          <div className="bg-white rounded-2xl shadow-sm border border-emerald-100 p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                <Truck className="w-5 h-5 text-emerald-600" /> Delivery App Integration
-              </h2>
-              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 text-emerald-800 uppercase tracking-wide">
-                Criteria 9
-              </span>
-            </div>
+          {/* Delivery App & Courier Integration */}
+          <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] p-6 space-y-4">
+            <h2 className="text-[15px] font-medium text-[#171717] dark:text-[#ededed] flex items-center gap-2">
+              <Truck
+                className="w-4 h-4 text-[#059669] dark:text-[#10b981]"
+                strokeWidth={1.5}
+              />
+              <span>Delivery app integration</span>
+            </h2>
 
             {order.deliveryPartner?.consignmentId || order.trackingNumber ? (
               <div className="space-y-3">
-                <div className="p-3.5 bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-xl space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-gray-500 font-medium">Assigned Carrier</span>
-                    <span className="text-xs font-bold text-emerald-800 bg-white px-2 py-0.5 rounded shadow-sm">
-                      {order.deliveryPartner?.partnerName || order.carrier || "Steadfast Courier"}
+                <div className="p-3.5 rounded-[10px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-2.5">
+                  <div className="flex items-center justify-between text-[12px]">
+                    <span className="text-[#737373] dark:text-[#85858b]">
+                      Carrier
+                    </span>
+                    <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                      {order.deliveryPartner?.partnerName ||
+                        order.carrier ||
+                        "Steadfast Courier"}
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-[11px] text-gray-500 block">Consignment ID</span>
-                    <span className="font-mono text-xs font-bold text-gray-800">
+                    <span className="text-[11px] text-[#737373] dark:text-[#85858b] block">
+                      Consignment ID
+                    </span>
+                    <span className="font-mono text-[12px] text-[#171717] dark:text-[#ededed]">
                       {order.deliveryPartner?.consignmentId || "N/A"}
                     </span>
                   </div>
 
                   <div>
-                    <span className="text-[11px] text-gray-500 block">Tracking Code</span>
+                    <span className="text-[11px] text-[#737373] dark:text-[#85858b] block">
+                      Tracking code
+                    </span>
                     <div className="flex items-center justify-between mt-0.5">
-                      <span className="font-mono text-sm font-bold text-emerald-700">
-                        {order.trackingNumber || order.deliveryPartner?.trackingCode}
+                      <span className="font-mono text-[13px] font-medium text-[#059669] dark:text-[#10b981]">
+                        {order.trackingNumber ||
+                          order.deliveryPartner?.trackingCode}
                       </span>
                       <button
+                        type="button"
                         onClick={() => {
-                          navigator.clipboard.writeText(order.trackingNumber || order.deliveryPartner?.trackingCode || "");
+                          navigator.clipboard.writeText(
+                            order.trackingNumber ||
+                              order.deliveryPartner?.trackingCode ||
+                              ""
+                          );
                           setCopiedTracking(true);
                           setTimeout(() => setCopiedTracking(false), 2000);
-                          toast.success("Tracking code copied!");
+                          toast.success("Tracking code copied");
                         }}
-                        className="p-1 hover:bg-white rounded text-gray-500 transition shadow-sm"
+                        className="w-7 h-7 rounded-[6px] flex items-center justify-center text-[#737373] hover:bg-neutral-900/[0.06] dark:hover:bg-white/[0.06] transition-colors duration-150"
                         title="Copy tracking code"
                       >
-                        {copiedTracking ? <Check className="w-3.5 h-3.5 text-green-600" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedTracking ? (
+                          <Check className="w-3.5 h-3.5 text-[#059669]" strokeWidth={1.5} />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        )}
                       </button>
                     </div>
                   </div>
 
-                  <div className="pt-2 border-t border-emerald-200/60 flex items-center justify-between text-xs">
-                    <span className="text-gray-600">Courier Status:</span>
-                    <span className="px-2 py-0.5 rounded-full font-bold text-[10px] uppercase bg-emerald-600 text-white">
-                      {order.deliveryPartner?.deliveryStatus || order.orderStatus}
+                  <div className="pt-2 border-t border-neutral-900/[0.06] dark:border-white/[0.06] flex items-center justify-between text-[12px]">
+                    <span className="text-[#737373] dark:text-[#85858b]">
+                      Courier status
                     </span>
+                    <StatusDot
+                      tone="info"
+                      label={
+                        order.deliveryPartner?.deliveryStatus ||
+                        order.orderStatus
+                      }
+                    />
                   </div>
                 </div>
 
@@ -828,39 +964,50 @@ function OrderDetailsPage() {
                     href={order.deliveryPartner.trackingUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="w-full flex items-center justify-center gap-2 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition shadow-sm"
+                    className="w-full h-9 px-3 rounded-[8px] bg-[#059669] hover:opacity-90 text-white text-[13px] font-medium flex items-center justify-center gap-1.5 transition-opacity duration-150"
                   >
-                    <ExternalLink className="w-3.5 h-3.5" /> Track on Courier Portal
+                    <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    <span>Track on courier portal</span>
                   </a>
                 )}
 
                 <button
+                  type="button"
                   onClick={handleFetchLiveTracking}
                   disabled={fetchingTracking}
-                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-semibold transition disabled:opacity-50"
+                  className="w-full h-9 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] flex items-center justify-center gap-1.5 disabled:opacity-50 transition-colors duration-150"
                 >
-                  <Truck className="w-3.5 h-3.5" />
-                  {fetchingTracking ? "Checking Live Status..." : "Check Live Parcel Tracking"}
+                  <Truck className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>
+                    {fetchingTracking
+                      ? "Checking live status..."
+                      : "Check live parcel tracking"}
+                  </span>
                 </button>
 
                 <button
+                  type="button"
                   onClick={handleOpenDispatchModal}
-                  className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 rounded-xl text-xs font-semibold transition"
+                  className="w-full h-9 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] flex items-center justify-center gap-1.5 transition-colors duration-150"
                 >
-                  <Send className="w-3.5 h-3.5 text-gray-500" /> Re-dispatch / Update Parcel
+                  <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Re-dispatch / update parcel</span>
                 </button>
               </div>
             ) : (
               <div className="space-y-3">
-                <p className="text-xs text-gray-500 leading-relaxed">
-                  Pass customer address, invoice COD amount, and prescription items directly through delivery app partner (Steadfast, Pathao, RedX, or Express Rider).
+                <p className="text-[12px] text-[#737373] dark:text-[#85858b] leading-relaxed">
+                  Pass customer address, COD amount, and items directly to a
+                  delivery partner (Steadfast, Pathao, RedX, or Express Rider).
                 </p>
                 <button
+                  type="button"
                   onClick={handleOpenDispatchModal}
                   disabled={order.orderStatus === "Cancelled"}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition disabled:opacity-50"
+                  className="w-full h-9 px-4 rounded-[8px] bg-[#059669] hover:opacity-90 text-white text-[13px] font-medium flex items-center justify-center gap-1.5 disabled:opacity-50 transition-opacity duration-150"
                 >
-                  <Truck className="w-4 h-4" /> Dispatch to Delivery App
+                  <Truck className="w-4 h-4" strokeWidth={1.5} />
+                  <span>Dispatch to delivery app</span>
                 </button>
               </div>
             )}
@@ -868,545 +1015,522 @@ function OrderDetailsPage() {
         </div>
       </div>
 
-      {/* Invoice Modal (Criteria 25) */}
-      <AnimatePresence>
-        {isInvoiceOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setIsInvoiceOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm print:hidden"
-            />
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto z-10 print:shadow-none print:m-0 print:p-0 print:border-none"
+      {/* Invoice Modal */}
+      <ModalShell
+        isOpen={isInvoiceOpen}
+        onClose={() => setIsInvoiceOpen(false)}
+        title={`Customer invoice — ${order.orderId}`}
+        maxWidth="max-w-3xl"
+      >
+        <div className="space-y-6">
+          <div className="flex items-center justify-end gap-2 pb-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] print:hidden">
+            <button
+              type="button"
+              onClick={handleFetchBackendInvoice}
+              disabled={fetchingInvoice}
+              className="h-8 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-50"
             >
-              {/* Modal Top Bar */}
-              <div className="flex items-center justify-between p-4 border-b border-gray-100 bg-gray-50 print:hidden">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-5 h-5 text-emerald-600" />
-                  <span className="font-bold text-gray-800 text-sm">
-                    Customer Invoice - {order.orderId}
+              {fetchingInvoice ? "Syncing..." : "Verify official invoice"}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="h-8 px-3 rounded-[8px] bg-[#059669] text-white text-[12px] font-medium flex items-center gap-1.5 hover:opacity-90"
+            >
+              <Printer className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Print invoice</span>
+            </button>
+          </div>
+
+          <div className="p-6 rounded-[10px] bg-white text-[#171717] border border-neutral-900/[0.08] space-y-6">
+            <div className="flex justify-between items-start border-b border-neutral-900/[0.12] pb-4">
+              <div>
+                <h1 className="text-[20px] font-semibold text-[#171717]">
+                  MediSynthia
+                </h1>
+                <p className="text-[12px] text-[#737373]">
+                  Healthcare & Pharmacy Platform
+                </p>
+              </div>
+              <div className="text-right">
+                <h2 className="text-[15px] font-medium text-[#171717]">
+                  Invoice
+                </h2>
+                <p className="font-mono text-[12px] text-[#525252]">
+                  {order.orderId}
+                </p>
+                <p className="font-mono text-[11px] text-[#737373]">
+                  {new Date(order.createdAt).toLocaleDateString()}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-6 text-[12px] bg-[#fafafa] p-4 rounded-[8px] border border-neutral-900/[0.06]">
+              <div>
+                <span className="font-medium text-[#059669] block mb-1">
+                  Billed and delivered to
+                </span>
+                <p className="font-medium text-[13px] text-[#171717]">
+                  {customerName}
+                </p>
+                <p className="text-[#525252]">{customerPhone}</p>
+                <p className="text-[#525252]">{customerEmail}</p>
+                <p className="text-[#525252] mt-1">
+                  {shippingAddress?.street}, {shippingAddress?.city}
+                </p>
+              </div>
+
+              <div>
+                <span className="font-medium text-[#059669] block mb-1">
+                  Payment and order status
+                </span>
+                <p>
+                  <strong>Payment method: </strong>
+                  <span className="capitalize">
+                    {paymentMethod?.replace(/_/g, " ") || "Cash on delivery"}
                   </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={handleFetchBackendInvoice}
-                    disabled={fetchingInvoice}
-                    className="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold transition disabled:opacity-50"
-                  >
-                    {fetchingInvoice ? "Syncing..." : "Verify Official Invoice"}
-                  </button>
-                  <button
-                    onClick={() => window.print()}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow transition"
-                  >
-                    <Printer className="w-4 h-4" /> Print Invoice
-                  </button>
-                  <button
-                    onClick={() => setIsInvoiceOpen(false)}
-                    className="p-1.5 hover:bg-gray-200 rounded-full text-gray-500 transition"
-                  >
-                    <X className="w-5 h-5" />
-                  </button>
-                </div>
+                </p>
+                <p>
+                  <strong>Payment status: </strong>
+                  <span className="capitalize">
+                    {order.paymentStatus || "Pending"}
+                  </span>
+                </p>
+                <p>
+                  <strong>Delivery status: </strong>
+                  <span>{order.orderStatus}</span>
+                </p>
               </div>
+            </div>
 
-              {/* Printable Invoice Sheet */}
-              <div className="p-8 space-y-6 text-gray-900 bg-white">
-                <div className="flex justify-between items-start border-b-2 border-emerald-600 pb-4">
-                  <div>
-                    <h1 className="text-2xl font-black text-emerald-800 tracking-wider">
-                      MEDISYNTHIA
-                    </h1>
-                    <p className="text-xs text-gray-500">Smart Healthcare & Pharmacy Platform</p>
-                  </div>
-                  <div className="text-right">
-                    <h2 className="text-lg font-bold text-gray-800 uppercase">INVOICE</h2>
-                    <p className="text-xs font-mono text-gray-600">ID: {order.orderId}</p>
-                    <p className="text-xs text-gray-500">
-                      Date: {new Date(order.createdAt).toLocaleDateString()}
-                    </p>
-                  </div>
-                </div>
+            <table className="w-full text-left border-collapse text-[12px] border border-neutral-900/[0.1]">
+              <thead>
+                <tr className="bg-[#fafafa] border-b border-neutral-900/[0.1] font-medium text-[#525252]">
+                  <th className="p-2.5 border-r border-neutral-900/[0.08]">
+                    Item description
+                  </th>
+                  <th className="p-2.5 border-r border-neutral-900/[0.08] text-center">
+                    Qty
+                  </th>
+                  <th className="p-2.5 border-r border-neutral-900/[0.08] text-right">
+                    Unit price
+                  </th>
+                  <th className="p-2.5 text-right">Amount</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-900/[0.08]">
+                {items?.map((item, i) => (
+                  <tr key={i}>
+                    <td className="p-2.5 border-r border-neutral-900/[0.08] font-medium text-[#171717]">
+                      {item.name}
+                      {item.productId?.storeOwner && (
+                        <span className="text-[11px] text-[#737373] block font-normal">
+                          Vendor: {item.productId.storeOwner.storeName}
+                        </span>
+                      )}
+                    </td>
+                    <td className="p-2.5 border-r border-neutral-900/[0.08] text-center font-mono tabular-nums">
+                      {item.quantity}
+                    </td>
+                    <td className="p-2.5 border-r border-neutral-900/[0.08] text-right font-mono tabular-nums">
+                      ৳{item.price?.toFixed(2)}
+                    </td>
+                    <td className="p-2.5 text-right font-mono tabular-nums font-medium">
+                      ৳{(item.price * item.quantity)?.toFixed(2)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t border-neutral-900/[0.1]">
+                  <td colSpan={3} className="p-2.5 text-right text-[#525252]">
+                    Subtotal
+                  </td>
+                  <td className="p-2.5 text-right font-mono tabular-nums">
+                    ৳{subtotal.toFixed(2)}
+                  </td>
+                </tr>
+                <tr>
+                  <td colSpan={3} className="p-2.5 text-right text-[#525252]">
+                    Delivery charge
+                  </td>
+                  <td className="p-2.5 text-right font-mono tabular-nums">
+                    ৳{(order.deliveryCharge || 120).toFixed(2)}
+                  </td>
+                </tr>
+                <tr className="border-t border-neutral-900/[0.15] font-medium text-[13px] bg-[#fafafa]">
+                  <td colSpan={3} className="p-2.5 text-right">
+                    Total payable
+                  </td>
+                  <td className="p-2.5 text-right font-mono tabular-nums text-[#059669]">
+                    ৳{totalAmount?.toFixed(2)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
 
-                <div className="grid grid-cols-2 gap-6 text-xs bg-gray-50 p-4 rounded-xl border border-gray-200">
-                  <div>
-                    <span className="font-bold uppercase tracking-wider text-emerald-800 block mb-1">
-                      Billed & Delivered To:
-                    </span>
-                    <p className="font-bold text-sm text-gray-900">{customerName}</p>
-                    <p className="text-gray-600">{customerPhone}</p>
-                    <p className="text-gray-600">{customerEmail}</p>
-                    <p className="text-gray-700 mt-1">
-                      {shippingAddress?.street}, {shippingAddress?.city}
-                    </p>
-                  </div>
-
-                  <div>
-                    <span className="font-bold uppercase tracking-wider text-emerald-800 block mb-1">
-                      Payment & Order Status:
-                    </span>
-                    <p>
-                      <strong>Payment Method: </strong>
-                      <span className="capitalize">{paymentMethod || "Cash on Delivery"}</span>
-                    </p>
-                    <p>
-                      <strong>Payment Status: </strong>
-                      <span className="capitalize">{order.paymentStatus || "Pending"}</span>
-                    </p>
-                    <p>
-                      <strong>Delivery Status: </strong>
-                      <span>{order.orderStatus}</span>
-                    </p>
-                  </div>
-                </div>
-
-                {/* Items Table */}
-                <table className="w-full text-left border-collapse text-xs border border-gray-200">
-                  <thead>
-                    <tr className="bg-gray-100 border-b border-gray-200 font-semibold text-gray-700">
-                      <th className="p-2 border-r">Item Description</th>
-                      <th className="p-2 border-r text-center">Qty</th>
-                      <th className="p-2 border-r text-right">Unit Price</th>
-                      <th className="p-2 text-right">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y border-gray-200">
-                    {items?.map((item, i) => (
-                      <tr key={i}>
-                        <td className="p-2 border-r font-medium text-gray-800">
-                          {item.name}
-                          {item.productId?.storeOwner && (
-                            <span className="text-[10px] text-gray-400 block">
-                              Vendor: {item.productId.storeOwner.storeName}
-                            </span>
-                          )}
-                        </td>
-                        <td className="p-2 border-r text-center">{item.quantity}</td>
-                        <td className="p-2 border-r text-right">৳{item.price?.toFixed(2)}</td>
-                        <td className="p-2 text-right font-bold">
-                          ৳{(item.price * item.quantity)?.toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t font-semibold">
-                      <td colSpan={3} className="p-2 text-right">
-                        Subtotal:
-                      </td>
-                      <td className="p-2 text-right">
-                        ৳
-                        {(
-                          items?.reduce((s, it) => s + it.price * it.quantity, 0) || 0
-                        ).toFixed(2)}
-                      </td>
-                    </tr>
-                    <tr>
-                      <td colSpan={3} className="p-2 text-right">
-                        Delivery Charge:
-                      </td>
-                      <td className="p-2 text-right">৳{(order.deliveryCharge || 120).toFixed(2)}</td>
-                    </tr>
-                    <tr className="border-t-2 font-bold text-sm bg-gray-50 text-emerald-800">
-                      <td colSpan={3} className="p-2.5 text-right uppercase">
-                        Total Payable:
-                      </td>
-                      <td className="p-2.5 text-right">৳{totalAmount?.toFixed(2)}</td>
-                    </tr>
-                  </tfoot>
-                </table>
-
-                <div className="text-center text-[10px] text-gray-400 border-t pt-4">
-                  Thank you for using MediSynthia. For customer support, please contact support@medisynthia.com.
-                </div>
-              </div>
-            </motion.div>
+            <p className="text-center text-[11px] text-[#737373] border-t border-neutral-900/[0.08] pt-4">
+              Thank you for using MediSynthia. For support, contact
+              support@medisynthia.com.
+            </p>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      </ModalShell>
 
-      {/* Edit Address & Payment Details Modal */}
-      <AnimatePresence>
-        {isEditAddressOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-gray-100 overflow-hidden"
-            >
-              <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-                <div className="flex items-center gap-2 text-emerald-800 font-bold text-base">
-                  <MapPin className="w-5 h-5 text-emerald-600" />
-                  <h3>Update Order Delivery & Details</h3>
-                </div>
-                <button
-                  onClick={() => setIsEditAddressOpen(false)}
-                  className="text-gray-400 hover:text-gray-600 p-1 rounded-full transition"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleSaveAddress} className="mt-4 space-y-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Street Address
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={addressForm.street}
-                    onChange={(e) =>
-                      setAddressForm({ ...addressForm, street: e.target.value })
-                    }
-                    placeholder="e.g. House 12, Road 4, Sector 7"
-                    className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      City
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={addressForm.city}
-                      onChange={(e) =>
-                        setAddressForm({ ...addressForm, city: e.target.value })
-                      }
-                      placeholder="e.g. Dhaka"
-                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      State / Division
-                    </label>
-                    <input
-                      type="text"
-                      value={addressForm.state}
-                      onChange={(e) =>
-                        setAddressForm({ ...addressForm, state: e.target.value })
-                      }
-                      placeholder="e.g. Dhaka Division"
-                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Postal Code / Zip
-                    </label>
-                    <input
-                      type="text"
-                      value={addressForm.zipCode}
-                      onChange={(e) =>
-                        setAddressForm({ ...addressForm, zipCode: e.target.value })
-                      }
-                      placeholder="e.g. 1230"
-                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Country
-                    </label>
-                    <input
-                      type="text"
-                      value={addressForm.country}
-                      onChange={(e) =>
-                        setAddressForm({ ...addressForm, country: e.target.value })
-                      }
-                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Payment Method
-                  </label>
-                  <select
-                    value={addressForm.paymentMethod}
-                    onChange={(e) =>
-                      setAddressForm({ ...addressForm, paymentMethod: e.target.value })
-                    }
-                    className="w-full px-3 py-2 border rounded-xl text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  >
-                    <option value="cash_on_delivery">Cash on Delivery</option>
-                    <option value="sslcommerz">SSLCommerz (Online)</option>
-                    <option value="bkash">bKash</option>
-                    <option value="nagad">Nagad</option>
-                    <option value="card">Credit / Debit Card</option>
-                  </select>
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
-                  <button
-                    type="button"
-                    onClick={() => setIsEditAddressOpen(false)}
-                    className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingAddress}
-                    className="flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-md transition disabled:opacity-50"
-                  >
-                    {savingAddress ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving...
-                      </>
-                    ) : (
-                      "Save Changes"
-                    )}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
-          </div>
-        )}
-
-        {/* Dispatch to Delivery App Modal (#9) */}
-        {isDispatchModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => !dispatchingDelivery && setIsDispatchModalOpen(false)}
-              className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+      {/* Edit Address & Payment Details Drawer (6 fields) */}
+      <DrawerShell
+        isOpen={isEditAddressOpen}
+        onClose={() => setIsEditAddressOpen(false)}
+        title="Update delivery details"
+        subtitle={`Order #${order.orderId}`}
+      >
+        <form onSubmit={handleSaveAddress} className="space-y-4">
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Street address
+            </label>
+            <input
+              type="text"
+              required
+              value={addressForm.street}
+              onChange={(e) =>
+                setAddressForm({ ...addressForm, street: e.target.value })
+              }
+              placeholder="e.g. House 12, Road 4, Sector 7"
+              className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
             />
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.95 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.95 }}
-              className="relative bg-white rounded-2xl shadow-2xl w-full max-w-xl max-h-[92vh] overflow-y-auto z-10 p-6"
-            >
-              <div className="flex items-center justify-between pb-4 border-b border-gray-100">
-                <div className="flex items-center gap-2">
-                  <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                    <Truck className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-gray-900 text-base">
-                      Dispatch Order to Delivery App
-                    </h3>
-                    <p className="text-xs text-gray-500">
-                      Transmit order #{order.orderId} delivery data directly to courier
-                    </p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => setIsDispatchModalOpen(false)}
-                  disabled={dispatchingDelivery}
-                  className="p-1 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-600 transition disabled:opacity-50"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <form onSubmit={handleDispatchToDeliveryApp} className="mt-5 space-y-4">
-                {/* Carrier Selection */}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1.5">
-                    Select Delivery Partner / Courier App
-                  </label>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {(carriers.length > 0
-                      ? carriers.map((c) => ({
-                          name: c.name || c.id || c,
-                          badge: c.type || c.coverage || "Partner",
-                          desc: c.estimatedDelivery || "API Integrated",
-                        }))
-                      : [
-                          { name: "Steadfast Courier", badge: "Nationwide", desc: "API Integrated" },
-                          { name: "Pathao Courier", badge: "Dhaka & Cities", desc: "Aladdin Hermes" },
-                          { name: "RedX Delivery", badge: "Doorstep", desc: "Enterprise Logistics" },
-                          { name: "MediSynthia Express Rider", badge: "Internal", desc: "Same-Day Dispatch" },
-                        ]
-                    ).map((c) => {
-                      const isSelected = dispatchForm.carrier === c.name;
-                      return (
-                        <div
-                          key={c.name}
-                          onClick={() => setDispatchForm({ ...dispatchForm, carrier: c.name })}
-                          className={`p-3 rounded-xl border cursor-pointer transition flex flex-col justify-between ${
-                            isSelected
-                              ? "border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-500/30"
-                              : "border-gray-200 hover:border-gray-300 bg-white"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-gray-800">{c.name}</span>
-                            <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                                isSelected
-                                  ? "bg-emerald-600 text-white"
-                                  : "bg-gray-100 text-gray-600"
-                              }`}
-                            >
-                              {c.badge}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-gray-500 mt-1">{c.desc}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Parcel Weight (kg)
-                    </label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      min="0.1"
-                      required
-                      value={dispatchForm.parcelWeight}
-                      onChange={(e) =>
-                        setDispatchForm({ ...dispatchForm, parcelWeight: parseFloat(e.target.value) || 0.5 })
-                      }
-                      className="w-full px-3 py-2 border rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-700 mb-1">
-                      Estimated Delivery Speed
-                    </label>
-                    <select
-                      value={dispatchForm.deliveryType}
-                      onChange={(e) =>
-                        setDispatchForm({ ...dispatchForm, deliveryType: Number(e.target.value) })
-                      }
-                      className="w-full px-3 py-2 border rounded-xl text-sm bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                    >
-                      <option value={12}>Express (Within 12 Hours)</option>
-                      <option value={24}>Standard (24 Hours / Next Day)</option>
-                      <option value={48}>Nationwide (48 Hours)</option>
-                    </select>
-                  </div>
-                </div>
-
-                {/* Receiver Delivery Payload Preview */}
-                <div className="bg-gray-50 rounded-xl p-3.5 border border-gray-200 text-xs space-y-2">
-                  <div className="font-bold text-gray-700 flex items-center justify-between border-b border-gray-200 pb-1.5">
-                    <span>Transmitted Payload Preview</span>
-                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
-                      Live Delivery Sync
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 text-gray-600 pt-1">
-                    <div>
-                      <span className="text-gray-400 block text-[10px]">RECIPIENT</span>
-                      <strong className="text-gray-800">
-                        {order.userId?.username || order.guestInfo?.name || "Customer"}
-                      </strong>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[10px]">PHONE</span>
-                      <strong className="text-gray-800 font-mono">
-                        {order.userId?.phone || order.guestInfo?.phone || "N/A"}
-                      </strong>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-gray-400 block text-[10px]">SHIPPING ADDRESS</span>
-                      <span className="text-gray-800">
-                        {[
-                          order.shippingAddress?.street,
-                          order.shippingAddress?.city,
-                          order.shippingAddress?.state,
-                          order.shippingAddress?.zipCode,
-                        ]
-                          .filter(Boolean)
-                          .join(", ") || "Address not provided"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[10px]">COLLECTABLE COD</span>
-                      <span className="font-bold text-emerald-700">
-                        {order.paymentMethod === "cash_on_delivery"
-                          ? `৳${order.totalAmount?.toFixed(2)}`
-                          : "৳0.00 (Prepaid Online)"}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-gray-400 block text-[10px]">DELIVERY OTP REQ.</span>
-                      <span className="font-mono font-bold text-amber-700 flex items-center gap-1">
-                        <KeyRound className="w-3 h-3" />
-                        {order.deliveryOtp || "Enabled"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Courier Handling / Temperature Instructions */}
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">
-                    Special Instructions / Medicine Handling Notes
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={dispatchForm.customNotes}
-                    onChange={(e) =>
-                      setDispatchForm({ ...dispatchForm, customNotes: e.target.value })
-                    }
-                    placeholder="e.g. Temperature-sensitive pharmaceuticals. Handle with care. Verify OTP before delivery."
-                    className="w-full px-3 py-2 border rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-3 pt-3 border-t border-gray-100">
-                  <button
-                    type="button"
-                    onClick={() => setIsDispatchModalOpen(false)}
-                    disabled={dispatchingDelivery}
-                    className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={dispatchingDelivery}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition disabled:opacity-50"
-                  >
-                    {dispatchingDelivery ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin" /> Passing Data to Delivery App...
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4" /> Pass Delivery Data & Dispatch
-                      </>
-                    )}
-                  </button>
-                </div>
-              </form>
-            </motion.div>
           </div>
-        )}
-      </AnimatePresence>
-    </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                City
+              </label>
+              <input
+                type="text"
+                required
+                value={addressForm.city}
+                onChange={(e) =>
+                  setAddressForm({ ...addressForm, city: e.target.value })
+                }
+                placeholder="e.g. Dhaka"
+                className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                State / division
+              </label>
+              <input
+                type="text"
+                value={addressForm.state}
+                onChange={(e) =>
+                  setAddressForm({ ...addressForm, state: e.target.value })
+                }
+                placeholder="e.g. Dhaka Division"
+                className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                Postal code / ZIP
+              </label>
+              <input
+                type="text"
+                value={addressForm.zipCode}
+                onChange={(e) =>
+                  setAddressForm({ ...addressForm, zipCode: e.target.value })
+                }
+                placeholder="e.g. 1230"
+                className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] font-mono text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                Country
+              </label>
+              <input
+                type="text"
+                value={addressForm.country}
+                onChange={(e) =>
+                  setAddressForm({ ...addressForm, country: e.target.value })
+                }
+                className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Payment method
+            </label>
+            <select
+              value={addressForm.paymentMethod}
+              onChange={(e) =>
+                setAddressForm({
+                  ...addressForm,
+                  paymentMethod: e.target.value,
+                })
+              }
+              className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+            >
+              <option value="cash_on_delivery">Cash on delivery</option>
+              <option value="sslcommerz">SSLCommerz (Online)</option>
+              <option value="bkash">bKash</option>
+              <option value="nagad">Nagad</option>
+              <option value="card">Credit / debit card</option>
+            </select>
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-4 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setIsEditAddressOpen(false)}
+              className="h-9 px-4 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={savingAddress}
+              className="h-9 px-4 rounded-[8px] bg-[#059669] hover:opacity-90 text-white text-[13px] font-medium flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {savingAddress ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>Save changes</span>
+              )}
+            </button>
+          </div>
+        </form>
+      </DrawerShell>
+
+      {/* Dispatch to Delivery App Drawer (4 fields) */}
+      <DrawerShell
+        isOpen={isDispatchModalOpen}
+        onClose={() => !dispatchingDelivery && setIsDispatchModalOpen(false)}
+        title="Dispatch to delivery app"
+        subtitle={`Transmit order #${order.orderId} directly to courier`}
+        width="max-w-lg"
+      >
+        <form onSubmit={handleDispatchToDeliveryApp} className="space-y-4">
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Select delivery partner
+            </label>
+            <div className="grid grid-cols-2 gap-2.5">
+              {(carriers.length > 0
+                ? carriers.map((c) => ({
+                    name: c.name || c.id || c,
+                    badge: c.type || c.coverage || "Partner",
+                    desc: c.estimatedDelivery || "API integrated",
+                  }))
+                : [
+                    {
+                      name: "Steadfast Courier",
+                      badge: "Nationwide",
+                      desc: "API integrated",
+                    },
+                    {
+                      name: "Pathao Courier",
+                      badge: "Dhaka & Cities",
+                      desc: "Aladdin Hermes",
+                    },
+                    {
+                      name: "RedX Delivery",
+                      badge: "Doorstep",
+                      desc: "Enterprise logistics",
+                    },
+                    {
+                      name: "MediSynthia Express Rider",
+                      badge: "Internal",
+                      desc: "Same-day dispatch",
+                    },
+                  ]
+              ).map((c) => {
+                const isSelected = dispatchForm.carrier === c.name;
+                return (
+                  <button
+                    key={c.name}
+                    type="button"
+                    onClick={() =>
+                      setDispatchForm({ ...dispatchForm, carrier: c.name })
+                    }
+                    className={`p-3 rounded-[10px] border text-left transition-colors duration-150 ${
+                      isSelected
+                        ? "border-[#059669] bg-[#059669]/[0.06]"
+                        : "border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] hover:border-neutral-900/20 dark:hover:border-white/20"
+                    }`}
+                  >
+                    <div className="text-[12px] font-medium text-[#171717] dark:text-[#ededed]">
+                      {c.name}
+                    </div>
+                    <div className="text-[11px] text-[#737373] dark:text-[#85858b] mt-0.5">
+                      {c.badge} • {c.desc}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                Parcel weight (kg)
+              </label>
+              <input
+                type="number"
+                step="0.1"
+                min="0.1"
+                required
+                value={dispatchForm.parcelWeight}
+                onChange={(e) =>
+                  setDispatchForm({
+                    ...dispatchForm,
+                    parcelWeight: parseFloat(e.target.value) || 0.5,
+                  })
+                }
+                className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] font-mono tabular-nums text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                Delivery speed
+              </label>
+              <select
+                value={dispatchForm.deliveryType}
+                onChange={(e) =>
+                  setDispatchForm({
+                    ...dispatchForm,
+                    deliveryType: Number(e.target.value),
+                  })
+                }
+                className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+              >
+                <option value={12}>Express (Within 12 hours)</option>
+                <option value={24}>Standard (24 hours)</option>
+                <option value={48}>Nationwide (48 hours)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="rounded-[10px] p-3.5 border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[12px] space-y-2">
+            <div className="font-medium text-[#171717] dark:text-[#ededed] pb-1.5 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
+              Transmitted payload preview
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[#525252] dark:text-[#a1a1a6]">
+              <div>
+                <span className="text-[11px] text-[#737373] dark:text-[#85858b] block">
+                  Recipient
+                </span>
+                <span className="font-medium text-[#171717] dark:text-[#ededed]">
+                  {order.userId?.username ||
+                    order.guestInfo?.name ||
+                    "Customer"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] text-[#737373] dark:text-[#85858b] block">
+                  Phone
+                </span>
+                <span className="font-mono text-[#171717] dark:text-[#ededed]">
+                  {order.userId?.phone || order.guestInfo?.phone || "N/A"}
+                </span>
+              </div>
+              <div className="col-span-2">
+                <span className="text-[11px] text-[#737373] dark:text-[#85858b] block">
+                  Shipping address
+                </span>
+                <span className="text-[#171717] dark:text-[#ededed]">
+                  {[
+                    order.shippingAddress?.street,
+                    order.shippingAddress?.city,
+                    order.shippingAddress?.state,
+                    order.shippingAddress?.zipCode,
+                  ]
+                    .filter(Boolean)
+                    .join(", ") || "Address not provided"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] text-[#737373] dark:text-[#85858b] block">
+                  Collectable COD
+                </span>
+                <span className="font-mono font-medium text-[#059669] dark:text-[#10b981]">
+                  {order.paymentMethod === "cash_on_delivery"
+                    ? `৳${order.totalAmount?.toFixed(2)}`
+                    : "৳0.00 (Prepaid)"}
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] text-[#737373] dark:text-[#85858b] block">
+                  Delivery OTP
+                </span>
+                <span className="font-mono font-medium text-[#171717] dark:text-[#ededed]">
+                  {order.deliveryOtp || "Enabled"}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Handling notes
+            </label>
+            <textarea
+              rows={2}
+              value={dispatchForm.customNotes}
+              onChange={(e) =>
+                setDispatchForm({
+                  ...dispatchForm,
+                  customNotes: e.target.value,
+                })
+              }
+              placeholder="e.g. Temperature-sensitive pharmaceuticals. Verify OTP before delivery."
+              className="w-full px-3 py-2 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-4 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
+            <button
+              type="button"
+              onClick={() => setIsDispatchModalOpen(false)}
+              disabled={dispatchingDelivery}
+              className="h-9 px-4 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={dispatchingDelivery}
+              className="h-9 px-4 rounded-[8px] bg-[#059669] hover:opacity-90 text-white text-[13px] font-medium flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {dispatchingDelivery ? (
+                <>
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" strokeWidth={1.5} />
+                  <span>Dispatching...</span>
+                </>
+              ) : (
+                <>
+                  <Send className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Dispatch parcel</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </DrawerShell>
+    </PageContainer>
   );
 }
 

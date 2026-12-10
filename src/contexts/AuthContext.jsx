@@ -18,23 +18,23 @@ export const AuthProvider = ({ children }) => {
         const isVerified = localStorage.getItem('isVerified');
         
         if (token && email && isVerified === 'true') {
-          // Set admin state from localStorage without making API call on refresh
+          // Set admin state from localStorage without blocking on API call
           const storedRole = localStorage.getItem('role') || 'admin';
           const storedName = localStorage.getItem('adminName') || '';
           setAdmin({ accessToken: token, email, role: storedRole, username: storedName });
           setIsVerified(true);
-          
-          // Optionally verify token validity in the background (don't block on refresh)
-          if (email) {
-            try {
-              const response = await adminApi.getAdminById(email);
+          setIsInitialized(true);
+
+          // Verify token validity in the background without blocking route rendering
+          adminApi
+            .getAdminById(email)
+            .then((response) => {
               if (response.data?.data?.isVerified) {
                 const fetchedAdmin = response.data.data;
                 if (fetchedAdmin.role) localStorage.setItem('role', fetchedAdmin.role);
                 if (fetchedAdmin.username) localStorage.setItem('adminName', fetchedAdmin.username);
-                setAdmin(prev => ({ ...prev, ...fetchedAdmin }));
+                setAdmin((prev) => ({ ...prev, ...fetchedAdmin }));
               } else {
-                // Token invalid, clear auth
                 localStorage.removeItem('accessToken');
                 localStorage.removeItem('refreshToken');
                 localStorage.removeItem('email');
@@ -44,14 +44,12 @@ export const AuthProvider = ({ children }) => {
                 setAdmin(null);
                 setIsVerified(false);
               }
-            } catch (err) {
-              // Don't logout on API error, just log it
+            })
+            .catch((err) => {
               console.warn('Background profile fetch failed:', err?.message);
-              // Keep user logged in locally - server will reject if token is invalid
-            }
-          }
+            });
+          return;
         } else {
-          // No valid session in localStorage
           setAdmin(null);
           setIsVerified(false);
         }

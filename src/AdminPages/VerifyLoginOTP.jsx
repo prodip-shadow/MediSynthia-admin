@@ -1,11 +1,9 @@
 import React, { useState, useEffect, useRef } from "react";
-import axios from "axios";
+import { ShieldCheck } from "lucide-react";
 import { adminApi } from "../api/adminApi";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth.js";
-
-const API_BASE_URL = import.meta.env.VITE_API_URL;
 
 const VerifyLoginOTP = () => {
   const [otp, setOtp] = useState(new Array(6).fill(""));
@@ -16,7 +14,7 @@ const VerifyLoginOTP = () => {
   const { login } = useAuth();
   const inputsRef = useRef([]);
 
-  // 🔐 Protect route: Check if OTP was actually sent
+  // Protect route: Check if OTP was actually sent
   useEffect(() => {
     const isOTPSent = sessionStorage.getItem("otp_sent_login");
     if (!isOTPSent) {
@@ -25,7 +23,7 @@ const VerifyLoginOTP = () => {
     }
   }, [navigate]);
 
-  // ⏳ Timer countdown
+  // Timer countdown
   useEffect(() => {
     if (timeLeft <= 0) {
       setIsExpired(true);
@@ -79,7 +77,9 @@ const VerifyLoginOTP = () => {
     try {
       const res = await adminApi.verifyOtp(email, { otp: otpValue });
 
-      if (!res.data?.success) return toast.error(res.data?.message || "Verification failed");
+      if (!res.data?.success) {
+        return toast.error(res.data?.message || "Verification failed");
+      }
 
       const at = res.data.accessToken || res.data.data?.accessToken;
       const rt = res.data.refreshToken || res.data.data?.refreshToken;
@@ -92,15 +92,13 @@ const VerifyLoginOTP = () => {
         localStorage.setItem("accessToken", at);
         if (rt) localStorage.setItem("refreshToken", rt);
         login({ accessToken: at, refreshToken: rt, email, ...adminData });
-        toast.success(res.data.message || "OTP verified successfully!");
-        // 🔐 Clear the OTP sent flag
+        toast.success(res.data.message || "OTP verified successfully");
         sessionStorage.removeItem("otp_sent_login");
         setTimeout(() => navigate("/dashboard"), 500);
         return;
       }
 
-      toast.success(res.data.message || "OTP verified!");
-      // 🔐 Clear the OTP sent flag
+      toast.success(res.data.message || "OTP verified");
       sessionStorage.removeItem("otp_sent_login");
       setTimeout(() => navigate("/dashboard"), 800);
     } catch (err) {
@@ -115,15 +113,15 @@ const VerifyLoginOTP = () => {
       const email = localStorage.getItem("email");
       if (!email) return toast.error("Missing email");
 
-     const res = await adminApi.resendOtp(email);
-      if(res?.data?.success) {
-       toast.success("New OTP sent successfully!");
+      const res = await adminApi.resendOtp(email);
+      if (res?.data?.success) {
+        toast.success("New OTP sent successfully");
         setOtp(new Array(6).fill(""));
         setIsExpired(false);
         setTimeLeft(180);
         inputsRef.current[0]?.focus();
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to resend OTP");
     }
   };
@@ -135,18 +133,25 @@ const VerifyLoginOTP = () => {
   };
 
   return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100 px-4 sm:px-6 lg:px-8">
-      <div className="bg-white shadow-xl rounded-3xl p-6 sm:p-10 md:p-12 max-w-md sm:max-w-lg w-full text-center">
-        <h2 className="text-2xl sm:text-3xl md:text-4xl font-semibold text-gray-800 mb-4 sm:mb-6">
-          Verify OTP
-        </h2>
-        <p className="text-gray-500 text-sm sm:text-base md:text-lg mb-6 sm:mb-8 px-2 sm:px-4">
-          Enter the 6-digit OTP sent to your email 
+    <div className="flex items-center justify-center min-h-screen bg-[#fafafa] dark:bg-[#141415] px-4">
+      <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[16px] p-6 sm:p-8 max-w-[440px] w-full">
+        <div className="w-10 h-10 rounded-[10px] bg-[#f4f4f5] dark:bg-[#232325] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center mb-4">
+          <ShieldCheck
+            className="w-4 h-4 text-[#059669] dark:text-[#10b981]"
+            strokeWidth={1.5}
+          />
+        </div>
+
+        <h1 className="text-[22px] font-medium tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+          Verify login code
+        </h1>
+        <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6] mt-1.5 mb-6">
+          Enter the 6-digit verification code sent to your email.
         </p>
 
         <form
           onSubmit={(e) => e.preventDefault()}
-          className="flex justify-center gap-2 sm:gap-3 md:gap-4 mb-6 sm:mb-8 flex-wrap"
+          className="grid grid-cols-6 gap-2 sm:gap-2.5 mb-5"
         >
           {otp.map((digit, index) => (
             <input
@@ -155,49 +160,53 @@ const VerifyLoginOTP = () => {
               type="text"
               inputMode="numeric"
               pattern="[0-9]*"
-              maxLength="1"
+              maxLength={1}
               value={digit}
               onChange={(e) => handleChange(e, index)}
               onKeyDown={(e) => handleKeyDown(e, index)}
               ref={(el) => (inputsRef.current[index] = el)}
-              className="w-10 h-10 sm:w-12 sm:h-12 md:w-14 md:h-14 text-center text-lg sm:text-xl md:text-2xl border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full h-12 text-center font-mono tabular-nums text-[18px] font-medium rounded-[8px] border border-neutral-900/[0.12] dark:border-white/[0.12] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981] transition-colors duration-150"
             />
           ))}
         </form>
 
-        <p className="text-gray-600 text-sm sm:text-base mb-4">
-          Time left:{" "}
-          <span className={`font-semibold ${isExpired ? "text-red-600" : "text-green-600"}`}>
+        <div className="flex items-center justify-between text-[13px] mb-5">
+          <span className="text-[#525252] dark:text-[#a1a1a6]">Time remaining</span>
+          <span
+            className={`font-mono tabular-nums font-medium ${
+              isExpired
+                ? "text-[#dc2626] dark:text-[#e5484d]"
+                : "text-[#059669] dark:text-[#10b981]"
+            }`}
+          >
             {isExpired ? "Expired" : formatTime()}
           </span>
-        </p>
+        </div>
 
-        {/* ✅ Full-width button (restored style) */}
         <button
           type="button"
           disabled={loading || isExpired}
           onClick={handleSubmit}
-          className={`w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 sm:py-3.5 md:py-4 rounded-lg text-base sm:text-lg md:text-xl transition duration-300 ${
-            (loading || isExpired) && "opacity-60 cursor-not-allowed"
-          }`}
+          className="w-full h-10 bg-[#059669] hover:bg-[#047857] text-white font-medium rounded-[8px] text-[14px] transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          {loading ? "Verifying..." : "Verify OTP"}
+          {loading ? "Verifying..." : "Verify code"}
         </button>
 
-        {/* ✅ Resend link below button (like before) */}
-        <p className="mt-4 text-gray-500 text-sm sm:text-base md:text-base">
-          Didn't receive OTP?{" "}
-          <span
+        <div className="mt-5 pt-5 border-t border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center gap-1.5 text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+          <span>Did not receive the code?</span>
+          <button
+            type="button"
             onClick={isExpired ? handleResend : undefined}
-            className={`${
+            disabled={!isExpired}
+            className={`font-medium transition-colors duration-150 ${
               isExpired
-                ? "text-blue-600 cursor-pointer hover:underline"
-                : "text-gray-400 cursor-not-allowed"
+                ? "text-[#059669] dark:text-[#10b981] hover:underline cursor-pointer"
+                : "text-[#737373] dark:text-[#85858b] cursor-not-allowed"
             }`}
           >
-            {isExpired ? "Resend" : "Resend"}
-          </span>
-        </p>
+            Resend
+          </button>
+        </div>
       </div>
     </div>
   );

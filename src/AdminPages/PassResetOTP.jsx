@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { KeyRound, Lock } from "lucide-react";
 import { adminApi } from "../api/adminApi";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
@@ -11,15 +12,14 @@ const PassResetOTP = () => {
   const [isExpired, setIsExpired] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
 
-  // New password states
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const navigate = useNavigate();
-  const { login } = useAuth();
+  useAuth();
   const inputsRef = useRef([]);
 
-  // 🔐 Protect route: Check if OTP was actually sent
+  // Protect route: Check if OTP was actually sent
   useEffect(() => {
     const isOTPSent = sessionStorage.getItem("otp_sent_reset");
     if (!isOTPSent) {
@@ -28,7 +28,7 @@ const PassResetOTP = () => {
     }
   }, [navigate]);
 
-  // ⏳ Timer countdown
+  // Timer countdown
   useEffect(() => {
     if (timeLeft <= 0) {
       setIsExpired(true);
@@ -85,8 +85,8 @@ const PassResetOTP = () => {
         return toast.error(res.data?.message || "Invalid OTP");
       }
 
-      toast.success("OTP verified successfully!");
-      setOtpVerified(true);        // 🔥 Switch UI
+      toast.success("OTP verified successfully");
+      setOtpVerified(true);
     } catch (err) {
       toast.error(err.response?.data?.message || "OTP verification failed");
     } finally {
@@ -94,7 +94,6 @@ const PassResetOTP = () => {
     }
   };
 
-  // 🔐 Submit new password (API later)
   const handlePasswordSubmit = async () => {
     if (!newPassword || !confirmPassword) {
       return toast.error("Both fields are required");
@@ -112,21 +111,19 @@ const PassResetOTP = () => {
       setLoading(true);
       const email = localStorage.getItem("reset-email");
       const data = {
-        password:newPassword,
-        confirmPassword:confirmPassword
-      }
+        password: newPassword,
+        confirmPassword: confirmPassword,
+      };
       const res = await adminApi.changePassword(email, data);
 
-        if (res.data?.success) {
-        localStorage.removeItem("reset-email")
-        // 🔐 Clear the OTP sent flag
+      if (res.data?.success) {
+        localStorage.removeItem("reset-email");
         sessionStorage.removeItem("otp_sent_reset");
-        toast.success("Password reset successful!");
+        toast.success("Password reset successful");
         setTimeout(() => navigate("/login"), 1000);
-        } else {
+      } else {
         toast.error(res.data?.message || "Failed to reset password");
-        }
-     
+      }
     } finally {
       setLoading(false);
     }
@@ -138,7 +135,7 @@ const PassResetOTP = () => {
       if (!email) return toast.error("Missing email");
 
       await adminApi.resendOtp(email);
-      toast.success("New OTP sent!");
+      toast.success("New OTP sent");
       setOtp(new Array(6).fill(""));
       setIsExpired(false);
       setTimeLeft(180);
@@ -154,85 +151,137 @@ const PassResetOTP = () => {
     return `${m}:${s}`;
   };
 
-  return (
-    <div className="flex items-center justify-center min-h-screen bg-gray-100 px-4">
-      <div className="bg-white shadow-xl rounded-3xl p-8 max-w-md w-full text-center">
+  const inputClass =
+    "w-full h-10 px-3 bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.12] dark:border-white/[0.12] rounded-[8px] text-[14px] text-[#171717] dark:text-[#ededed] placeholder:text-[#737373] dark:placeholder:text-[#85858b] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981] transition-colors duration-150";
 
+  return (
+    <div className="flex items-center justify-center min-h-screen bg-[#fafafa] dark:bg-[#141415] px-4">
+      <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[16px] p-6 sm:p-8 max-w-[440px] w-full">
         {!otpVerified ? (
           <>
-            <h2 className="text-3xl font-semibold mb-4">Verify OTP</h2>
-            <p className="text-gray-500 mb-6">Enter the 6-digit OTP sent to your email</p>
+            <div className="w-10 h-10 rounded-[10px] bg-[#f4f4f5] dark:bg-[#232325] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center mb-4">
+              <KeyRound
+                className="w-4 h-4 text-[#059669] dark:text-[#10b981]"
+                strokeWidth={1.5}
+              />
+            </div>
 
-            <div className="flex justify-center gap-2 mb-6">
+            <h1 className="text-[22px] font-medium tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+              Verify security code
+            </h1>
+            <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6] mt-1.5 mb-6">
+              Enter the 6-digit verification code sent to your email.
+            </p>
+
+            <div className="grid grid-cols-6 gap-2 sm:gap-2.5 mb-5">
               {otp.map((digit, index) => (
                 <input
                   key={index}
                   type="text"
-                  maxLength="1"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  maxLength={1}
                   value={digit}
                   onChange={(e) => handleChange(e, index)}
                   onKeyDown={(e) => handleKeyDown(e, index)}
                   ref={(el) => (inputsRef.current[index] = el)}
-                  className="w-12 h-12 text-center text-xl border rounded-lg focus:ring-2 focus:ring-green-500"
+                  className="w-full h-12 text-center font-mono tabular-nums text-[18px] font-medium rounded-[8px] border border-neutral-900/[0.12] dark:border-white/[0.12] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] focus:outline-none focus:border-[#059669] dark:focus:border-[#10b981] transition-colors duration-150"
                 />
               ))}
             </div>
 
-            <p className="text-sm mb-4">
-              Time left:{" "}
-              <span className={isExpired ? "text-red-600" : "text-green-600"}>
+            <div className="flex items-center justify-between text-[13px] mb-5">
+              <span className="text-[#525252] dark:text-[#a1a1a6]">
+                Time remaining
+              </span>
+              <span
+                className={`font-mono tabular-nums font-medium ${
+                  isExpired
+                    ? "text-[#dc2626] dark:text-[#e5484d]"
+                    : "text-[#059669] dark:text-[#10b981]"
+                }`}
+              >
                 {isExpired ? "Expired" : formatTime()}
               </span>
-            </p>
+            </div>
 
             <button
+              type="button"
               onClick={handleSubmitOTP}
               disabled={loading || isExpired}
-              className="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-semibold"
+              className="w-full h-10 bg-[#059669] hover:bg-[#047857] text-white rounded-[8px] text-[14px] font-medium transition-colors duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              {loading ? "Verifying..." : "Verify OTP"}
+              {loading ? "Verifying..." : "Verify code"}
             </button>
 
-            <p className="mt-4 text-sm">
-              Didn't receive OTP?{" "}
-              <span
+            <div className="mt-5 pt-5 border-t border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center gap-1.5 text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+              <span>Did not receive the code?</span>
+              <button
+                type="button"
                 onClick={isExpired ? handleResend : undefined}
-                className={`${
-                  isExpired ? "text-blue-600 cursor-pointer" : "text-gray-400"
+                disabled={!isExpired}
+                className={`font-medium transition-colors duration-150 ${
+                  isExpired
+                    ? "text-[#059669] dark:text-[#10b981] hover:underline cursor-pointer"
+                    : "text-[#737373] dark:text-[#85858b] cursor-not-allowed"
                 }`}
               >
                 Resend
-              </span>
-            </p>
+              </button>
+            </div>
           </>
         ) : (
           <>
-            <h2 className="text-3xl font-semibold mb-4">Set New Password</h2>
-            <p className="text-gray-500 mb-6">Enter your new password below</p>
+            <div className="w-10 h-10 rounded-[10px] bg-[#f4f4f5] dark:bg-[#232325] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center mb-4">
+              <Lock
+                className="w-4 h-4 text-[#059669] dark:text-[#10b981]"
+                strokeWidth={1.5}
+              />
+            </div>
 
-            <input
-              type="password"
-              placeholder="New Password"
-              className="w-full mb-3 px-4 py-3 border rounded-lg focus:ring-2 focus:ring-green-500"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-            />
+            <h1 className="text-[22px] font-medium tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+              Set new password
+            </h1>
+            <p className="text-[13px] text-[#525252] dark:text-[#a1a1a6] mt-1.5 mb-6">
+              Enter your new password below.
+            </p>
 
-            <input
-              type="password"
-              placeholder="Confirm Password"
-              className="w-full mb-6 px-4 py-3 border rounded-lg focus:ring-2 focus:ring-green-500"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-            />
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                  New password
+                </label>
+                <input
+                  type="password"
+                  placeholder="Minimum 6 characters"
+                  className={inputClass}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                />
+              </div>
 
-            <button
-              onClick={handlePasswordSubmit}
-              disabled={loading}
-              className="w-full bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-semibold"
-            >
-              {loading ? "Updating..." : "Update Password"}
-            </button>
+              <div>
+                <label className="block text-[13px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+                  Confirm password
+                </label>
+                <input
+                  type="password"
+                  placeholder="Re-enter new password"
+                  className={inputClass}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={handlePasswordSubmit}
+                disabled={loading}
+                className="w-full h-10 bg-[#059669] hover:bg-[#047857] text-white rounded-[8px] text-[14px] font-medium transition-colors duration-150 disabled:opacity-50"
+              >
+                {loading ? "Updating..." : "Update password"}
+              </button>
+            </div>
           </>
         )}
       </div>

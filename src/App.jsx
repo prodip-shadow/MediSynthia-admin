@@ -13,11 +13,11 @@ function App() {
         v7_startTransition: true,
         v7_relativeSplatPath: true
       }}>
-      <div className="flex flex-col min-h-screen">
+      <div className="flex flex-col min-h-screen bg-[#fafafa] text-[#171717] dark:bg-[#141415] dark:text-[#ededed]">
         <Toaster position="top-right" reverseOrder={false} />
         <ToastContainer position="top-right" autoClose={3000} theme="colored" />
         <AdminNavbar />
-        <main className="flex-grow pt-[64px] px-4 sm:px-6">
+        <main className="flex-grow pt-16">
           <AdminAppRoutes />
         </main>
         <AdminFooter />
