@@ -678,6 +678,7 @@ const Messenger = () => {
 
       if (response.data.success) {
         setMessages(response.data.messages || []);
+        window.dispatchEvent(new Event("adminChatRead"));
       } else {
         console.error("Failed to load messages:", response.data.message);
         toast.error(response.data.message || "Failed to load messages");

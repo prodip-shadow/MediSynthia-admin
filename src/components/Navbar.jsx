@@ -1,6 +1,7 @@
 // src/components/Navbar.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { io } from "socket.io-client";
 import {
   Menu,
   X,
@@ -33,6 +34,7 @@ import { adminApi } from "../api/adminApi.js";
 import Swal from "sweetalert2";
 
 const EASE = [0.22, 1, 0.36, 1];
+const BACKEND_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 export default function AdminNavbar() {
   const navigate = useNavigate();
@@ -43,9 +45,10 @@ export default function AdminNavbar() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const moreRef = useRef(null);
 
-  // Notification states
+  // Notification & Chat unread states
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
   const notifRef = useRef(null);
@@ -56,25 +59,95 @@ export default function AdminNavbar() {
   const adminRole = admin?.role || localStorage.getItem("role") || "admin";
   const isSuperAdmin = adminRole === "super_admin";
 
-  // Fetch unread count periodically
+  const fetchUnreadCounts = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const [notifRes, chatRes] = await Promise.allSettled([
+        adminApi.getNotificationUnreadCount(),
+        adminApi.getUnreadCount(),
+      ]);
+      if (notifRes.status === "fulfilled" && notifRes.value.data?.success) {
+        setUnreadCount(notifRes.value.data.unreadCount || 0);
+      }
+      if (chatRes.status === "fulfilled" && chatRes.value.data?.success) {
+        setChatUnreadCount(chatRes.value.data.unreadCount || 0);
+      }
+    } catch (e) {
+      // fail silently
+    }
+  }, [isAuthenticated]);
+
+  // Fetch unread counts periodically & on route change / chat read event
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const fetchCount = async () => {
-      try {
-        const res = await adminApi.getNotificationUnreadCount();
-        if (res.data?.success) {
-          setUnreadCount(res.data.unreadCount || 0);
-        }
-      } catch (e) {
-        // fail silently
-      }
-    };
+    fetchUnreadCounts();
+    const interval = setInterval(fetchUnreadCounts, 30000);
+    window.addEventListener("adminChatRead", fetchUnreadCounts);
 
-    fetchCount();
-    const interval = setInterval(fetchCount, 30000);
-    return () => clearInterval(interval);
-  }, [isAuthenticated]);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("adminChatRead", fetchUnreadCounts);
+    };
+  }, [isAuthenticated, location.pathname, fetchUnreadCounts]);
+
+  // Real-time Socket.IO listener for new orders, retailer requisitions, and customer messages
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const token = localStorage.getItem("accessToken");
+    let parsedAdminId = admin?._id || admin?.id || "";
+    if (!parsedAdminId && token) {
+      try {
+        const parts = token.split(".");
+        if (parts.length === 3) {
+          const payload = JSON.parse(atob(parts[1]));
+          parsedAdminId = payload.id || payload._id || payload.userId || "";
+        }
+      } catch (e) {}
+    }
+
+    const socket = io(BACKEND_URL, {
+      transports: ["polling", "websocket"],
+      reconnection: true,
+      reconnectionAttempts: 5,
+      reconnectionDelay: 1000,
+      auth: { token },
+    });
+
+    socket.on("connect", () => {
+      if (parsedAdminId) {
+        socket.emit("joinUser", parsedAdminId);
+      }
+      socket.emit("joinUser", "admin");
+    });
+
+    socket.on("receiveLiveNotification", (payload) => {
+      setUnreadCount((prev) => prev + 1);
+      const newNotif = payload?.notification || {
+        _id: `live-${Date.now()}`,
+        title: payload?.title || "New Notification",
+        message: payload?.message || "",
+        type: payload?.type || "system",
+        link: payload?.link || "",
+        isRead: false,
+        createdAt: payload?.createdAt || new Date().toISOString(),
+      };
+      setNotifications((prev) => [newNotif, ...prev].slice(0, 20));
+    });
+
+    socket.on("receiveDirectMessage", (message) => {
+      if (message?.senderType !== "admin") {
+        setChatUnreadCount((prev) => prev + 1);
+      }
+    });
+
+    return () => {
+      socket.off("receiveLiveNotification");
+      socket.off("receiveDirectMessage");
+      socket.disconnect();
+    };
+  }, [isAuthenticated, admin?._id, admin?.id]);
 
   const fetchNotificationList = async () => {
     try {
@@ -308,13 +381,17 @@ export default function AdminNavbar() {
           {primaryLinks.map((link) => {
             const Icon = link.icon;
             const isActive = location.pathname === link.to;
+            const isChat = link.to === "/messenger";
+            const showChatAlert = isChat && chatUnreadCount > 0;
             return (
               <Link
                 key={link.name}
                 to={link.to}
-                className={`h-9 px-3 rounded-[8px] flex items-center gap-2 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
+                className={`relative h-9 px-3 rounded-[8px] flex items-center gap-2 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
                   isActive
                     ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                    : showChatAlert
+                    ? "bg-red-500/[0.08] text-[#dc2626] dark:bg-red-500/[0.15] dark:text-[#f87171] hover:bg-red-500/[0.14]"
                     : "text-[#262626] dark:text-[#d4d4d8] hover:text-[#171717] dark:hover:text-white hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
                 }`}
               >
@@ -322,11 +399,21 @@ export default function AdminNavbar() {
                   className={`w-4 h-4 shrink-0 ${
                     isActive
                       ? "text-white dark:text-[#0b0d0c]"
+                      : showChatAlert
+                      ? "text-[#dc2626] dark:text-[#f87171] animate-pulse"
                       : "text-[#525252] dark:text-[#a1a1a6]"
                   }`}
                   strokeWidth={1.5}
                 />
                 <span>{link.name}</span>
+                {showChatAlert && (
+                  <span className="relative flex items-center justify-center ml-0.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-75" />
+                    <span className="relative min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-semibold tabular-nums text-white animate-pulse">
+                      {chatUnreadCount > 9 ? "9+" : chatUnreadCount}
+                    </span>
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -448,18 +535,23 @@ export default function AdminNavbar() {
               <button
                 type="button"
                 onClick={handleToggleNotif}
-                className={`relative w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-center transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
-                  isNotifOpen
-                    ? "bg-[#f4f4f5] dark:bg-[#232325] text-[#171717] dark:text-[#ededed]"
-                    : "bg-[#fafafa] dark:bg-[#141415] text-[#262626] dark:text-[#d4d4d8] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+                className={`relative w-9 h-9 rounded-[8px] border flex items-center justify-center transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
+                  unreadCount > 0
+                    ? "border-red-500/40 bg-red-500/[0.08] text-[#dc2626] dark:border-red-400/40 dark:bg-red-500/[0.15] dark:text-[#f87171]"
+                    : isNotifOpen
+                    ? "border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#f4f4f5] dark:bg-[#232325] text-[#171717] dark:text-[#ededed]"
+                    : "border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#262626] dark:text-[#d4d4d8] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
                 }`}
                 title="Notifications"
                 aria-label="Notifications"
               >
-                <Bell className="w-4 h-4" strokeWidth={1.5} />
+                <Bell className={`w-4 h-4 ${unreadCount > 0 ? "animate-pulse" : ""}`} strokeWidth={1.5} />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-medium tabular-nums text-white ring-2 ring-white dark:ring-[#19191b]">
-                    {unreadCount > 9 ? "9+" : unreadCount}
+                  <span className="absolute -top-1 -right-1 flex items-center justify-center">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-75" />
+                    <span className="relative min-w-[16px] h-4 px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-medium tabular-nums text-white ring-2 ring-white dark:ring-[#19191b] animate-pulse">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
                   </span>
                 )}
               </button>
@@ -633,26 +725,42 @@ export default function AdminNavbar() {
                     {primaryLinks.map((link) => {
                       const Icon = link.icon;
                       const active = location.pathname === link.to;
+                      const isChat = link.to === "/messenger";
+                      const showChatAlert = isChat && chatUnreadCount > 0;
                       return (
                         <Link
                           key={link.name}
                           to={link.to}
                           onClick={() => setIsMobileOpen(false)}
-                          className={`h-9 px-2.5 rounded-[8px] flex items-center gap-2.5 text-[14px] font-medium transition-colors duration-150 ${
+                          className={`h-9 px-2.5 rounded-[8px] flex items-center justify-between gap-2.5 text-[14px] font-medium transition-colors duration-150 ${
                             active
                               ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                              : showChatAlert
+                              ? "bg-red-500/[0.08] text-[#dc2626] dark:bg-red-500/[0.15] dark:text-[#f87171]"
                               : "text-[#262626] dark:text-[#d4d4d8] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.04]"
                           }`}
                         >
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              active
-                                ? "text-white dark:text-[#0b0d0c]"
-                                : "text-[#525252] dark:text-[#a1a1a6]"
-                            }`}
-                            strokeWidth={1.5}
-                          />
-                          <span>{link.name}</span>
+                          <span className="flex items-center gap-2.5">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 ${
+                                active
+                                  ? "text-white dark:text-[#0b0d0c]"
+                                  : showChatAlert
+                                  ? "text-[#dc2626] dark:text-[#f87171] animate-pulse"
+                                  : "text-[#525252] dark:text-[#a1a1a6]"
+                              }`}
+                              strokeWidth={1.5}
+                            />
+                            <span>{link.name}</span>
+                          </span>
+                          {showChatAlert && (
+                            <span className="relative flex items-center justify-center">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-75" />
+                              <span className="relative min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-semibold tabular-nums text-white animate-pulse">
+                                {chatUnreadCount > 9 ? "9+" : chatUnreadCount}
+                              </span>
+                            </span>
+                          )}
                         </Link>
                       );
                     })}
