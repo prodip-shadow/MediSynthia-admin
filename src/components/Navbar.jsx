@@ -330,9 +330,9 @@ export default function AdminNavbar() {
 
   return (
     <header className="fixed top-0 inset-x-0 z-50 h-16 bg-white/95 dark:bg-[#19191b]/95 backdrop-blur-sm border-b border-neutral-900/[0.1] dark:border-white/[0.1]">
-      <div className="max-w-[1440px] mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
+      <div className="w-full h-full px-4 sm:px-8 lg:px-12 xl:px-16 flex items-center justify-between gap-2 sm:gap-4">
         {/* Brand mark, wordmark & always-visible role */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <Link
             to="/dashboard"
             className="flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] rounded-[8px]"
@@ -354,13 +354,13 @@ export default function AdminNavbar() {
                 />
               </svg>
             </span>
-            <span className="text-[16px] font-semibold tracking-[-0.01em] text-[#171717] dark:text-[#ededed]">
+            <span className="text-[15px] sm:text-[16px] font-semibold tracking-[-0.01em] text-[#171717] dark:text-[#ededed]">
               MediSynthia
             </span>
           </Link>
 
           <span
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] font-mono text-[11px] font-medium border shrink-0 ${
+            className={`inline-flex items-center gap-1.5 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-[6px] font-mono text-[10px] sm:text-[11px] font-medium border shrink-0 ${
               isSuperAdmin
                 ? "bg-emerald-600/10 dark:bg-emerald-500/15 text-[#047857] dark:text-[#34d399] border-emerald-600/25 dark:border-emerald-400/30"
                 : "bg-[#f4f4f5] dark:bg-[#232325] text-[#171717] dark:text-[#ededed] border-neutral-900/[0.1] dark:border-white/[0.12]"
@@ -567,7 +567,7 @@ export default function AdminNavbar() {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: 6 }}
                     transition={{ duration: 0.16, ease: EASE }}
-                    className="absolute right-0 mt-2 w-80 sm:w-96 rounded-[12px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.1] dark:border-white/[0.1] shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:shadow-none overflow-hidden z-50"
+                    className="fixed inset-x-4 top-[68px] sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-96 rounded-[12px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.1] dark:border-white/[0.1] shadow-[0_8px_24px_rgba(0,0,0,0.08)] dark:shadow-none overflow-hidden z-50"
                   >
                     <div className="flex items-center justify-between px-4 py-3 border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
                       <div className="flex items-center gap-2">
@@ -695,7 +695,7 @@ export default function AdminNavbar() {
               exit={{ x: "100%" }}
               transition={{ duration: 0.18, ease: EASE }}
               style={{ willChange: "transform" }}
-              className="fixed top-0 right-0 w-80 h-full z-50 bg-[#fafafa] dark:bg-[#141415] border-l border-neutral-900/[0.08] dark:border-white/[0.08] p-4 flex flex-col justify-between overflow-y-auto"
+              className="fixed top-0 right-0 w-[85vw] max-w-80 h-full z-50 bg-[#fafafa] dark:bg-[#141415] border-l border-neutral-900/[0.08] dark:border-white/[0.08] p-4 flex flex-col justify-between overflow-y-auto"
             >
               <div>
                 <div className="flex justify-between items-center pb-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08]">

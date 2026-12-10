@@ -864,7 +864,7 @@ const Messenger = () => {
         }
       />
 
-      <div className="h-[calc(100vh-220px)] min-h-[520px] bg-white dark:bg-[#19191b] rounded-[12px] overflow-hidden border border-neutral-900/[0.08] dark:border-white/[0.08] flex">
+      <div className="h-[calc(100dvh-200px)] sm:h-[calc(100vh-220px)] min-h-[420px] sm:min-h-[520px] bg-white dark:bg-[#19191b] rounded-[12px] overflow-hidden border border-neutral-900/[0.08] dark:border-white/[0.08] flex">
         {/* Sidebar */}
         <div
           className={`${

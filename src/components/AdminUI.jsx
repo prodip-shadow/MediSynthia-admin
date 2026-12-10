@@ -5,12 +5,12 @@ import { motion, AnimatePresence } from "framer-motion";
 const DRAWER_EASE = [0.22, 1, 0.36, 1];
 
 /**
- * Standard page container with consistent 1440px max width and 24-32px padding.
+ * Standard full-width responsive page container with consistent edge padding.
  */
 export function PageContainer({ children, className = "" }) {
   return (
     <div
-      className={`max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8 ${className}`}
+      className={`w-full px-4 sm:px-8 lg:px-12 xl:px-16 py-6 sm:py-8 ${className}`}
     >
       {children}
     </div>
@@ -25,7 +25,7 @@ export function PageHeader({ title, subtitle, syncing = false, actions }) {
     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
       <div>
         <div className="flex items-center gap-3">
-          <h1 className="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+          <h1 className="text-[24px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
             {title}
           </h1>
           {syncing && (
@@ -116,7 +116,7 @@ export function ModalShell({
             style={{ willChange: "transform, opacity" }}
             className={`relative bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[16px] shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-none w-full ${maxWidth} max-h-[90vh] overflow-hidden flex flex-col`}
           >
-            <div className="flex items-center justify-between px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415]">
               <h2 className="text-[16px] font-medium text-[#171717] dark:text-[#ededed]">
                 {title}
               </h2>
@@ -129,7 +129,7 @@ export function ModalShell({
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="overflow-y-auto p-6 flex-1">{children}</div>
+            <div className="overflow-y-auto p-4 sm:p-6 flex-1">{children}</div>
           </motion.div>
         </div>
       )}
@@ -168,7 +168,7 @@ export function DrawerShell({
             style={{ willChange: "transform" }}
             className={`relative w-full ${width} h-full bg-white dark:bg-[#19191b] border-l border-neutral-900/[0.08] dark:border-white/[0.08] shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-none flex flex-col`}
           >
-            <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] shrink-0">
+            <div className="flex items-start justify-between gap-4 px-4 sm:px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] shrink-0">
               <div>
                 <h2 className="text-[16px] font-medium text-[#171717] dark:text-[#ededed]">
                   {title}
@@ -188,7 +188,7 @@ export function DrawerShell({
                 <X className="w-4 h-4" strokeWidth={1.5} />
               </button>
             </div>
-            <div className="overflow-y-auto p-6 flex-1">{children}</div>
+            <div className="overflow-y-auto p-4 sm:p-6 flex-1">{children}</div>
           </motion.div>
         </div>
       )}

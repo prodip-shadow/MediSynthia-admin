@@ -412,12 +412,12 @@ const Dashboard = () => {
   const weeklyOrdersTotal = salesData.reduce((sum, d) => sum + d.orders, 0);
 
   return (
-    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 py-6 sm:py-8">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 sm:mb-8">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+            <h1 className="text-[24px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
               Operations overview
             </h1>
             {loading && (
@@ -450,16 +450,16 @@ const Dashboard = () => {
       </div>
 
       {/* Primary KPI Row */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">
         {primaryKpis.map((kpi) => (
           <button
             key={kpi.label}
             type="button"
             onClick={() => navigate(kpi.to)}
-            className="group text-left bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-5 transition-colors duration-150 ease-unslop hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
+            className="group text-left bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-4 sm:p-5 transition-colors duration-150 ease-unslop hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669]"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[13px] text-[#525252] dark:text-[#a1a1a6]">
+              <span className="text-[12px] sm:text-[13px] text-[#525252] dark:text-[#a1a1a6]">
                 {kpi.label}
               </span>
               <ArrowUpRight
@@ -467,7 +467,7 @@ const Dashboard = () => {
                 strokeWidth={1.5}
               />
             </div>
-            <div className="mt-3 text-[28px] sm:text-[32px] font-medium leading-none tabular-nums text-[#171717] dark:text-[#ededed]">
+            <div className="mt-2.5 sm:mt-3 text-[24px] sm:text-[32px] font-medium leading-none tabular-nums text-[#171717] dark:text-[#ededed]">
               {kpi.value.toLocaleString()}
             </div>
             <div className="mt-3 font-mono text-[12px] text-[#737373] dark:text-[#85858b]">
@@ -480,7 +480,7 @@ const Dashboard = () => {
       {/* Main Chart + Operations Directory */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
         {/* Weekly Activity Chart */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-6 flex flex-col justify-between">
+        <div className="lg:col-span-2 bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] p-4 sm:p-6 flex flex-col justify-between">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-[16px] font-medium text-[#171717] dark:text-[#ededed]">
@@ -491,7 +491,7 @@ const Dashboard = () => {
               </p>
             </div>
 
-            <div className="flex items-center gap-5 font-mono text-[12px] tabular-nums">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-5 font-mono text-[12px] tabular-nums">
               <div className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[#059669] dark:bg-[#10b981]" />
                 <span className="text-[#525252] dark:text-[#a1a1a6]">
@@ -507,7 +507,7 @@ const Dashboard = () => {
             </div>
           </div>
 
-          <div className="h-[300px] w-full">
+          <div className="h-[240px] sm:h-[300px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={salesData}
@@ -608,7 +608,7 @@ const Dashboard = () => {
 
       {/* Pharmacy & Retailer Applications */}
       <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] overflow-hidden mb-8">
-        <div className="px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="px-4 sm:px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h2 className="text-[16px] font-medium text-[#171717] dark:text-[#ededed]">
               Pharmacy and retailer applications
@@ -714,7 +714,7 @@ const Dashboard = () => {
 
       {/* Recent Users */}
       <div className="bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[12px] overflow-hidden">
-        <div className="px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] flex items-center justify-between">
           <h2 className="text-[16px] font-medium text-[#171717] dark:text-[#ededed]">
             Recent users
           </h2>

@@ -184,11 +184,11 @@ const ProductsPage = () => {
   ];
 
   return (
-    <section className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <section className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 py-6 sm:py-8">
       {/* Page Header */}
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-[28px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
+          <h1 className="text-[24px] sm:text-[32px] font-medium leading-[1.15] tracking-[-0.02em] text-[#171717] dark:text-[#ededed]">
             Products
           </h1>
           <p className="text-[14px] text-[#525252] dark:text-[#a1a1a6] mt-1.5">
