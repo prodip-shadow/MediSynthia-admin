@@ -8,6 +8,7 @@ import {
   Plus,
   Loader2,
   X,
+  Eye,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import { adminApi } from "../api/adminApi";
@@ -392,8 +393,7 @@ function OrderListPage() {
                   return (
                     <tr
                       key={order._id || order.orderId}
-                      onClick={() => navigate(`/order/${order.orderId}`)}
-                      className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325] transition-colors duration-150 cursor-pointer"
+                      className="hover:bg-[#f4f4f5]/60 dark:hover:bg-[#232325] transition-colors duration-150"
                     >
                       <td className="px-4 py-3 font-mono text-[12px] font-medium text-[#171717] dark:text-[#ededed]">
                         {order.orderId}
@@ -416,39 +416,47 @@ function OrderListPage() {
                       <td className="px-4 py-3">
                         <StatusDot tone={tone} label={normalizedStatus} />
                       </td>
-                      <td
-                        className="px-4 py-3 text-right"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <div className="relative inline-block w-40">
-                          {updatingOrderId === order.orderId && (
-                            <Loader2
-                              className="absolute right-7 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-[#059669] dark:text-[#10b981] z-10 pointer-events-none"
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <div className="relative inline-block w-40">
+                            {updatingOrderId === order.orderId && (
+                              <Loader2
+                                className="absolute right-7 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-[#059669] dark:text-[#10b981] z-10 pointer-events-none"
+                                strokeWidth={1.5}
+                              />
+                            )}
+                            <select
+                              value={normalizedStatus}
+                              onChange={(e) =>
+                                handleStatusChange(order.orderId, e.target.value)
+                              }
+                              disabled={updatingOrderId === order.orderId}
+                              className="appearance-none w-full h-9 py-0 pl-3 pr-8 rounded-[8px] bg-white dark:bg-[#141415] border border-neutral-900/[0.14] dark:border-white/[0.14] text-[12.5px] font-medium leading-normal text-[#171717] dark:text-[#ededed] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#059669] disabled:opacity-50"
+                            >
+                              {statusOptions.map((status) => (
+                                <option
+                                  key={status}
+                                  value={status}
+                                  className="bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed]"
+                                >
+                                  {status}
+                                </option>
+                              ))}
+                            </select>
+                            <ChevronDown
+                              className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none text-[#737373] dark:text-[#85858b]"
                               strokeWidth={1.5}
                             />
-                          )}
-                          <select
-                            value={normalizedStatus}
-                            onChange={(e) =>
-                              handleStatusChange(order.orderId, e.target.value)
-                            }
-                            disabled={updatingOrderId === order.orderId}
-                            className="appearance-none w-full h-9 py-0 pl-3 pr-8 rounded-[8px] bg-white dark:bg-[#141415] border border-neutral-900/[0.14] dark:border-white/[0.14] text-[12.5px] font-medium leading-normal text-[#171717] dark:text-[#ededed] cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#059669] disabled:opacity-50"
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => navigate(`/order/${order.orderId}`)}
+                            title="View order details"
+                            aria-label={`View order ${order.orderId}`}
+                            className="w-9 h-9 inline-flex items-center justify-center rounded-[8px] border border-neutral-900/[0.12] dark:border-white/[0.12] bg-white dark:bg-[#141415] text-[#525252] dark:text-[#a1a1a6] hover:text-[#059669] dark:hover:text-[#10b981] hover:border-[#059669]/40 transition-colors duration-150"
                           >
-                            {statusOptions.map((status) => (
-                              <option
-                                key={status}
-                                value={status}
-                                className="bg-white dark:bg-[#19191b] text-[#171717] dark:text-[#ededed]"
-                              >
-                                {status}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown
-                            className="absolute right-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 pointer-events-none text-[#737373] dark:text-[#85858b]"
-                            strokeWidth={1.5}
-                          />
+                            <Eye className="w-4 h-4" strokeWidth={1.5} />
+                          </button>
                         </div>
                       </td>
                     </tr>

@@ -30,7 +30,7 @@ import SupplierPage from "../AdminPages/SupplierPage.jsx";
 import GenericPage from "../AdminPages/GenericPage.jsx";
 import ProductFilter from "../AdminPages/ProductFilter.jsx";
 import RetailersPage from "../AdminPages/RetailersPage.jsx";
-import MedicineApplicationsPage from "../AdminPages/MedicineApplicationsPage.jsx";
+import StoreProductsApprovalPage from "../AdminPages/StoreProductsApprovalPage.jsx";
 import CouponsPage from "../AdminPages/CouponsPage.jsx";
 import RequisitionsPage from "../AdminPages/RequisitionsPage.jsx";
 // Context
@@ -272,10 +272,10 @@ const AppRoutes = () => {
           }
         />
         <Route
-          path="/medicine-applications"
+          path="/store-products"
           element={
             <PrivateRoute>
-              <MedicineApplicationsPage />
+              <StoreProductsApprovalPage />
             </PrivateRoute>
           }
         />

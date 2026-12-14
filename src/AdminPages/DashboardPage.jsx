@@ -263,13 +263,14 @@ const Dashboard = () => {
       } catch (error) {}
     };
 
-    const fetchMedApps = async () => {
+    const fetchStoreProductsPending = async () => {
       try {
-        const res = await adminApi.getMedicineApplications({
+        const res = await adminApi.getStoreProductsAdmin({
           page: 1,
           limit: 1,
+          status: "pending",
         });
-        setMedAppCount(res.data?.pagination?.total || 0);
+        setMedAppCount(res.data?.counts?.pending || 0);
       } catch (error) {}
     };
 
@@ -303,7 +304,7 @@ const Dashboard = () => {
       fetchRetailers(),
       fetchCoupons(),
       fetchRequisitions(),
-      fetchMedApps(),
+      fetchStoreProductsPending(),
     ]).finally(() => {
       clearTimeout(safetyTimer);
       setLoading(false);
@@ -347,10 +348,10 @@ const Dashboard = () => {
       to: "/requisitions",
     },
     {
-      label: "Medicine applications",
+      label: "Pending store products",
       value: medAppCount,
       icon: FileCheck,
-      to: "/medicine-applications",
+      to: "/store-products",
     },
     {
       label: "Uploaded prescriptions",

@@ -87,6 +87,7 @@ function OrderDetailsPage() {
   const [carriers, setCarriers] = useState([]);
   const [fetchingTracking, setFetchingTracking] = useState(false);
   const [fetchingInvoice, setFetchingInvoice] = useState(false);
+  const [invoiceHtml, setInvoiceHtml] = useState("");
 
   const handleOpenDispatchModal = async () => {
     setDispatchForm({
@@ -146,25 +147,39 @@ function OrderDetailsPage() {
     }
   };
 
-  const handleFetchBackendInvoice = async () => {
+  const handleOpenInvoice = async (forceRefresh = false) => {
     if (!order?.orderId) return;
+    setIsInvoiceOpen(true);
+    if (invoiceHtml && !forceRefresh) return;
     try {
       setFetchingInvoice(true);
       const res = await adminApi.getOrderInvoice(order.orderId);
-      if (res.data?.success && res.data.invoice) {
-        toast.success(
-          `Official invoice ${
-            res.data.invoice.invoiceNumber || order.orderId
-          } verified`
-        );
-        setIsInvoiceOpen(true);
+      if (res.data?.success && res.data.invoiceHtml) {
+        setInvoiceHtml(res.data.invoiceHtml);
+        if (forceRefresh) {
+          toast.success(
+            `Official invoice ${res.data.invoice?.invoiceNumber || order.orderId} synced`
+          );
+        }
+      } else {
+        toast.error("Invoice content not available");
       }
     } catch (err) {
       toast.error(
-        err.response?.data?.message || "Failed to load backend invoice"
+        err.response?.data?.message || "Failed to load official invoice"
       );
     } finally {
       setFetchingInvoice(false);
+    }
+  };
+
+  const handlePrintInvoice = () => {
+    const iframe = document.getElementById("admin-a4-invoice-iframe");
+    if (iframe?.contentWindow) {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } else {
+      toast.error("Invoice is still loading");
     }
   };
 
@@ -464,7 +479,7 @@ function OrderDetailsPage() {
       {order && (
         <button
           type="button"
-          onClick={() => setIsInvoiceOpen(true)}
+          onClick={() => handleOpenInvoice(false)}
           className="h-9 px-3.5 rounded-[8px] bg-[#171717] dark:bg-[#ededed] text-white dark:text-[#141415] text-[13px] font-medium flex items-center gap-1.5 hover:opacity-90 transition-opacity duration-150"
         >
           <Printer className="w-4 h-4" strokeWidth={1.5} />
@@ -1015,164 +1030,52 @@ function OrderDetailsPage() {
         </div>
       </div>
 
-      {/* Invoice Modal */}
+      {/* Invoice Modal (Exact A4 Official Invoice matching User Page) */}
       <ModalShell
         isOpen={isInvoiceOpen}
         onClose={() => setIsInvoiceOpen(false)}
-        title={`Customer invoice — ${order.orderId}`}
-        maxWidth="max-w-3xl"
+        title={`Invoice Preview (A4) — #${order.orderId}`}
+        maxWidth="max-w-5xl"
       >
-        <div className="space-y-6">
-          <div className="flex items-center justify-end gap-2 pb-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] print:hidden">
+        <div className="space-y-4">
+          <div className="flex items-center justify-end gap-2 pb-3 border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
             <button
               type="button"
-              onClick={handleFetchBackendInvoice}
+              onClick={() => handleOpenInvoice(true)}
               disabled={fetchingInvoice}
               className="h-8 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-50"
             >
-              {fetchingInvoice ? "Syncing..." : "Verify official invoice"}
+              {fetchingInvoice ? "Syncing..." : "Refresh official invoice"}
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
-              className="h-8 px-3 rounded-[8px] bg-[#059669] text-white text-[12px] font-medium flex items-center gap-1.5 hover:opacity-90"
+              onClick={handlePrintInvoice}
+              disabled={fetchingInvoice || !invoiceHtml}
+              className="h-8 px-3 rounded-[8px] bg-[#059669] text-white text-[12px] font-medium flex items-center gap-1.5 hover:opacity-90 disabled:opacity-50"
             >
               <Printer className="w-3.5 h-3.5" strokeWidth={1.5} />
-              <span>Print invoice</span>
+              <span>Print A4</span>
             </button>
           </div>
 
-          <div className="p-6 rounded-[10px] bg-white text-[#171717] border border-neutral-900/[0.08] space-y-6">
-            <div className="flex justify-between items-start border-b border-neutral-900/[0.12] pb-4">
-              <div>
-                <h1 className="text-[20px] font-semibold text-[#171717]">
-                  MediSynthia
-                </h1>
-                <p className="text-[12px] text-[#737373]">
-                  Healthcare & Pharmacy Platform
-                </p>
+          <div className="max-h-[75vh] overflow-auto bg-[#f4f4f5] dark:bg-[#141415] p-3 sm:p-4 rounded-[10px] flex justify-center">
+            {fetchingInvoice && !invoiceHtml ? (
+              <div className="py-16 flex items-center gap-2 text-[13px] text-[#737373]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#059669]" />
+                <span>Loading official A4 invoice...</span>
               </div>
-              <div className="text-right">
-                <h2 className="text-[15px] font-medium text-[#171717]">
-                  Invoice
-                </h2>
-                <p className="font-mono text-[12px] text-[#525252]">
-                  {order.orderId}
-                </p>
-                <p className="font-mono text-[11px] text-[#737373]">
-                  {new Date(order.createdAt).toLocaleDateString()}
-                </p>
+            ) : invoiceHtml ? (
+              <iframe
+                id="admin-a4-invoice-iframe"
+                title={`Invoice ${order.orderId}`}
+                srcDoc={invoiceHtml}
+                className="w-[210mm] min-h-[297mm] bg-white shadow-lg border border-neutral-900/[0.1] rounded"
+              />
+            ) : (
+              <div className="py-16 text-[13px] text-[#737373]">
+                Official invoice could not be loaded.
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-6 text-[12px] bg-[#fafafa] p-4 rounded-[8px] border border-neutral-900/[0.06]">
-              <div>
-                <span className="font-medium text-[#059669] block mb-1">
-                  Billed and delivered to
-                </span>
-                <p className="font-medium text-[13px] text-[#171717]">
-                  {customerName}
-                </p>
-                <p className="text-[#525252]">{customerPhone}</p>
-                <p className="text-[#525252]">{customerEmail}</p>
-                <p className="text-[#525252] mt-1">
-                  {shippingAddress?.street}, {shippingAddress?.city}
-                </p>
-              </div>
-
-              <div>
-                <span className="font-medium text-[#059669] block mb-1">
-                  Payment and order status
-                </span>
-                <p>
-                  <strong>Payment method: </strong>
-                  <span className="capitalize">
-                    {paymentMethod?.replace(/_/g, " ") || "Cash on delivery"}
-                  </span>
-                </p>
-                <p>
-                  <strong>Payment status: </strong>
-                  <span className="capitalize">
-                    {order.paymentStatus || "Pending"}
-                  </span>
-                </p>
-                <p>
-                  <strong>Delivery status: </strong>
-                  <span>{order.orderStatus}</span>
-                </p>
-              </div>
-            </div>
-
-            <table className="w-full text-left border-collapse text-[12px] border border-neutral-900/[0.1]">
-              <thead>
-                <tr className="bg-[#fafafa] border-b border-neutral-900/[0.1] font-medium text-[#525252]">
-                  <th className="p-2.5 border-r border-neutral-900/[0.08]">
-                    Item description
-                  </th>
-                  <th className="p-2.5 border-r border-neutral-900/[0.08] text-center">
-                    Qty
-                  </th>
-                  <th className="p-2.5 border-r border-neutral-900/[0.08] text-right">
-                    Unit price
-                  </th>
-                  <th className="p-2.5 text-right">Amount</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-900/[0.08]">
-                {items?.map((item, i) => (
-                  <tr key={i}>
-                    <td className="p-2.5 border-r border-neutral-900/[0.08] font-medium text-[#171717]">
-                      {item.name}
-                      {item.productId?.storeOwner && (
-                        <span className="text-[11px] text-[#737373] block font-normal">
-                          Vendor: {item.productId.storeOwner.storeName}
-                        </span>
-                      )}
-                    </td>
-                    <td className="p-2.5 border-r border-neutral-900/[0.08] text-center font-mono tabular-nums">
-                      {item.quantity}
-                    </td>
-                    <td className="p-2.5 border-r border-neutral-900/[0.08] text-right font-mono tabular-nums">
-                      ৳{item.price?.toFixed(2)}
-                    </td>
-                    <td className="p-2.5 text-right font-mono tabular-nums font-medium">
-                      ৳{(item.price * item.quantity)?.toFixed(2)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t border-neutral-900/[0.1]">
-                  <td colSpan={3} className="p-2.5 text-right text-[#525252]">
-                    Subtotal
-                  </td>
-                  <td className="p-2.5 text-right font-mono tabular-nums">
-                    ৳{subtotal.toFixed(2)}
-                  </td>
-                </tr>
-                <tr>
-                  <td colSpan={3} className="p-2.5 text-right text-[#525252]">
-                    Delivery charge
-                  </td>
-                  <td className="p-2.5 text-right font-mono tabular-nums">
-                    ৳{(order.deliveryCharge || 120).toFixed(2)}
-                  </td>
-                </tr>
-                <tr className="border-t border-neutral-900/[0.15] font-medium text-[13px] bg-[#fafafa]">
-                  <td colSpan={3} className="p-2.5 text-right">
-                    Total payable
-                  </td>
-                  <td className="p-2.5 text-right font-mono tabular-nums text-[#059669]">
-                    ৳{totalAmount?.toFixed(2)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-
-            <p className="text-center text-[11px] text-[#737373] border-t border-neutral-900/[0.08] pt-4">
-              Thank you for using MediSynthia. For support, contact
-              support@medisynthia.com.
-            </p>
+            )}
           </div>
         </div>
       </ModalShell>
