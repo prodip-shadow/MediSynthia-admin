@@ -36,6 +36,14 @@ import Swal from "sweetalert2";
 const EASE = [0.22, 1, 0.36, 1];
 const BACKEND_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
+const ROUTE_NOTIFICATION_TYPES = {
+  "/orders-list": ["new_order", "payment_received"],
+  "/retailers": ["new_retailer"],
+  "/requisitions": ["new_requisition"],
+  "/prescription-uploaded": ["new_prescription"],
+  "/store-products": ["new_store_product"],
+};
+
 export default function AdminNavbar() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -48,6 +56,7 @@ export default function AdminNavbar() {
   // Notification & Chat unread states
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [unreadByType, setUnreadByType] = useState({});
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const [isNotifOpen, setIsNotifOpen] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
@@ -68,6 +77,7 @@ export default function AdminNavbar() {
       ]);
       if (notifRes.status === "fulfilled" && notifRes.value.data?.success) {
         setUnreadCount(notifRes.value.data.unreadCount || 0);
+        setUnreadByType(notifRes.value.data.unreadByType || {});
       }
       if (chatRes.status === "fulfilled" && chatRes.value.data?.success) {
         setChatUnreadCount(chatRes.value.data.unreadCount || 0);
@@ -76,6 +86,28 @@ export default function AdminNavbar() {
       // fail silently
     }
   }, [isAuthenticated]);
+
+  // Clear route-specific unread badge when admin enters that page
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const types = ROUTE_NOTIFICATION_TYPES[location.pathname];
+    if (!types || types.length === 0) return;
+
+    const currentRouteUnread = types.reduce(
+      (sum, t) => sum + (unreadByType[t] || 0),
+      0
+    );
+    if (currentRouteUnread <= 0) return;
+
+    setUnreadByType((prev) => {
+      const next = { ...prev };
+      for (const t of types) next[t] = 0;
+      return next;
+    });
+    setUnreadCount((prev) => Math.max(0, prev - currentRouteUnread));
+
+    adminApi.markNotificationsReadByType(types).catch(() => {});
+  }, [isAuthenticated, location.pathname, unreadByType]);
 
   // Fetch unread counts periodically & on route change / chat read event
   useEffect(() => {
@@ -123,7 +155,17 @@ export default function AdminNavbar() {
     });
 
     socket.on("receiveLiveNotification", (payload) => {
-      setUnreadCount((prev) => prev + 1);
+      const notifType = payload?.type || payload?.notification?.type || "system";
+      const activeTypes = ROUTE_NOTIFICATION_TYPES[window.location.pathname] || [];
+      if (activeTypes.includes(notifType)) {
+        adminApi.markNotificationsReadByType([notifType]).catch(() => {});
+      } else {
+        setUnreadCount((prev) => prev + 1);
+        setUnreadByType((prev) => ({
+          ...prev,
+          [notifType]: (prev[notifType] || 0) + 1,
+        }));
+      }
       const newNotif = payload?.notification || {
         _id: `live-${Date.now()}`,
         title: payload?.title || "New Notification",
@@ -255,18 +297,13 @@ export default function AdminNavbar() {
     { name: "Products", to: "/products-list", icon: Pill },
     { name: "Orders", to: "/orders-list", icon: ShoppingBag },
     { name: "Retailers", to: "/retailers", icon: Store },
+    { name: "Store products", to: "/store-products", icon: FileCheck },
     { name: "Requisitions", to: "/requisitions", icon: FileSpreadsheet },
     { name: "Coupons", to: "/coupons", icon: Ticket },
     { name: "Chat", to: "/messenger", icon: MessageCircle },
   ];
 
   const secondaryLinks = [
-    {
-      name: "Medicine applications",
-      to: "/medicine-applications",
-      icon: FileCheck,
-      desc: "Review store medicine listing requests",
-    },
     {
       name: "Admin staff",
       to: "/admins-list",
@@ -328,6 +365,18 @@ export default function AdminNavbar() {
     (item) => location.pathname === item.to
   );
 
+  const getRouteUnreadCount = (path) => {
+    if (path === "/messenger") return chatUnreadCount;
+    const types = ROUTE_NOTIFICATION_TYPES[path];
+    if (!types) return 0;
+    return types.reduce((sum, t) => sum + (unreadByType[t] || 0), 0);
+  };
+
+  const secondaryUnreadTotal = secondaryLinks.reduce(
+    (sum, item) => sum + getRouteUnreadCount(item.to),
+    0
+  );
+
   return (
     <header className="fixed top-0 inset-x-0 z-50 h-16 bg-white/95 dark:bg-[#19191b]/95 backdrop-blur-sm border-b border-neutral-900/[0.1] dark:border-white/[0.1]">
       <div className="w-full h-full px-4 sm:px-8 lg:px-12 xl:px-16 flex items-center justify-between gap-2 sm:gap-4">
@@ -385,8 +434,8 @@ export default function AdminNavbar() {
           {primaryLinks.map((link) => {
             const Icon = link.icon;
             const isActive = location.pathname === link.to;
-            const isChat = link.to === "/messenger";
-            const showChatAlert = isChat && chatUnreadCount > 0;
+            const routeUnread = getRouteUnreadCount(link.to);
+            const showAlert = routeUnread > 0;
             return (
               <Link
                 key={link.name}
@@ -394,7 +443,7 @@ export default function AdminNavbar() {
                 className={`relative h-9 px-3 rounded-[8px] flex items-center gap-2 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
                   isActive
                     ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
-                    : showChatAlert
+                    : showAlert
                     ? "bg-red-500/[0.08] text-[#dc2626] dark:bg-red-500/[0.15] dark:text-[#f87171] hover:bg-red-500/[0.14]"
                     : "text-[#262626] dark:text-[#d4d4d8] hover:text-[#171717] dark:hover:text-white hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
                 }`}
@@ -403,18 +452,18 @@ export default function AdminNavbar() {
                   className={`w-4 h-4 shrink-0 ${
                     isActive
                       ? "text-white dark:text-[#0b0d0c]"
-                      : showChatAlert
+                      : showAlert
                       ? "text-[#dc2626] dark:text-[#f87171] animate-pulse"
                       : "text-[#525252] dark:text-[#a1a1a6]"
                   }`}
                   strokeWidth={1.5}
                 />
                 <span>{link.name}</span>
-                {showChatAlert && (
+                {showAlert && (
                   <span className="relative flex items-center justify-center ml-0.5">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-75" />
                     <span className="relative min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-semibold tabular-nums text-white animate-pulse">
-                      {chatUnreadCount > 9 ? "9+" : chatUnreadCount}
+                      {routeUnread > 9 ? "9+" : routeUnread}
                     </span>
                   </span>
                 )}
@@ -431,15 +480,23 @@ export default function AdminNavbar() {
                 setIsNotifOpen(false);
               }}
               aria-expanded={isMoreOpen}
-              className={`h-9 px-3 rounded-[8px] flex items-center gap-1.5 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
+              className={`relative h-9 px-3 rounded-[8px] flex items-center gap-1.5 text-[13.5px] font-medium whitespace-nowrap transition-colors duration-150 ease-unslop focus:outline-none focus-visible:ring-2 focus-visible:ring-[#059669] ${
                 isSecondaryActive
                   ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                  : secondaryUnreadTotal > 0
+                  ? "bg-red-500/[0.08] text-[#dc2626] dark:bg-red-500/[0.15] dark:text-[#f87171] hover:bg-red-500/[0.14]"
                   : isMoreOpen
                   ? "bg-[#f4f4f5] dark:bg-[#232325] text-[#171717] dark:text-[#ededed]"
                   : "text-[#262626] dark:text-[#d4d4d8] hover:text-[#171717] dark:hover:text-white hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
               }`}
             >
               <span>More</span>
+              {secondaryUnreadTotal > 0 && (
+                <span className="relative flex h-2.5 w-2.5 ml-0.5" title={`${secondaryUnreadTotal} new updates`}>
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-85" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#dc2626] dark:bg-[#ef4444]" />
+                </span>
+              )}
               <ChevronDown
                 className={`w-4 h-4 transition-transform duration-150 ease-unslop ${
                   isMoreOpen ? "rotate-180" : ""
@@ -464,6 +521,7 @@ export default function AdminNavbar() {
                     {secondaryLinks.map((item) => {
                       const Icon = item.icon;
                       const active = location.pathname === item.to;
+                      const itemUnread = getRouteUnreadCount(item.to);
                       return (
                         <Link
                           key={item.name}
@@ -472,6 +530,8 @@ export default function AdminNavbar() {
                           className={`flex items-start gap-2.5 px-2.5 py-2 rounded-[8px] transition-colors duration-150 ease-unslop ${
                             active
                               ? "bg-emerald-600/10 dark:bg-emerald-500/15 text-[#047857] dark:text-[#34d399]"
+                              : itemUnread > 0
+                              ? "bg-red-500/[0.06] text-[#171717] dark:text-[#ededed] hover:bg-red-500/[0.1]"
                               : "text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
                           }`}
                         >
@@ -480,19 +540,31 @@ export default function AdminNavbar() {
                               className={`w-4 h-4 ${
                                 active
                                   ? "text-[#059669] dark:text-[#10b981]"
+                                  : itemUnread > 0
+                                  ? "text-[#dc2626] dark:text-[#f87171] animate-pulse"
                                   : "text-[#525252] dark:text-[#a1a1a6]"
                               }`}
                               strokeWidth={1.5}
                             />
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="text-[13px] font-medium truncate">
-                                {item.name}
-                              </span>
-                              {item.badge && (
-                                <span className="px-1.5 py-0.5 rounded-[4px] border border-emerald-600/25 dark:border-emerald-400/25 font-mono text-[10px] text-[#047857] dark:text-[#34d399]">
-                                  {item.badge}
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="text-[13px] font-medium truncate">
+                                  {item.name}
+                                </span>
+                                {item.badge && (
+                                  <span className="px-1.5 py-0.5 rounded-[4px] border border-emerald-600/25 dark:border-emerald-400/25 font-mono text-[10px] text-[#047857] dark:text-[#34d399]">
+                                    {item.badge}
+                                  </span>
+                                )}
+                              </div>
+                              {itemUnread > 0 && (
+                                <span className="relative flex items-center justify-center shrink-0">
+                                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-75" />
+                                  <span className="relative min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-semibold tabular-nums text-white animate-pulse">
+                                    {itemUnread > 9 ? "9+" : itemUnread}
+                                  </span>
                                 </span>
                               )}
                             </div>
@@ -667,11 +739,17 @@ export default function AdminNavbar() {
           {/* Mobile / Tablet menu button */}
           <button
             type="button"
-            className="xl:hidden w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center text-[#262626] dark:text-[#d4d4d8] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
+            className="relative xl:hidden w-9 h-9 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] flex items-center justify-center text-[#262626] dark:text-[#d4d4d8] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] transition-colors duration-150"
             onClick={() => setIsMobileOpen(true)}
             aria-label="Open menu"
           >
             <Menu className="w-5 h-5" strokeWidth={1.5} />
+            {(unreadCount > 0 || chatUnreadCount > 0) && (
+              <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-85" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#dc2626]" />
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -729,8 +807,8 @@ export default function AdminNavbar() {
                     {primaryLinks.map((link) => {
                       const Icon = link.icon;
                       const active = location.pathname === link.to;
-                      const isChat = link.to === "/messenger";
-                      const showChatAlert = isChat && chatUnreadCount > 0;
+                      const routeUnread = getRouteUnreadCount(link.to);
+                      const showAlert = routeUnread > 0;
                       return (
                         <Link
                           key={link.name}
@@ -739,7 +817,7 @@ export default function AdminNavbar() {
                           className={`h-9 px-2.5 rounded-[8px] flex items-center justify-between gap-2.5 text-[14px] font-medium transition-colors duration-150 ${
                             active
                               ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
-                              : showChatAlert
+                              : showAlert
                               ? "bg-red-500/[0.08] text-[#dc2626] dark:bg-red-500/[0.15] dark:text-[#f87171]"
                               : "text-[#262626] dark:text-[#d4d4d8] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.04]"
                           }`}
@@ -749,7 +827,7 @@ export default function AdminNavbar() {
                               className={`w-4 h-4 shrink-0 ${
                                 active
                                   ? "text-white dark:text-[#0b0d0c]"
-                                  : showChatAlert
+                                  : showAlert
                                   ? "text-[#dc2626] dark:text-[#f87171] animate-pulse"
                                   : "text-[#525252] dark:text-[#a1a1a6]"
                               }`}
@@ -757,11 +835,11 @@ export default function AdminNavbar() {
                             />
                             <span>{link.name}</span>
                           </span>
-                          {showChatAlert && (
+                          {showAlert && (
                             <span className="relative flex items-center justify-center">
                               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-75" />
                               <span className="relative min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-semibold tabular-nums text-white animate-pulse">
-                                {chatUnreadCount > 9 ? "9+" : chatUnreadCount}
+                                {routeUnread > 9 ? "9+" : routeUnread}
                               </span>
                             </span>
                           )}
@@ -777,26 +855,42 @@ export default function AdminNavbar() {
                     {secondaryLinks.map((link) => {
                       const Icon = link.icon;
                       const active = location.pathname === link.to;
+                      const routeUnread = getRouteUnreadCount(link.to);
+                      const showAlert = routeUnread > 0;
                       return (
                         <Link
                           key={link.name}
                           to={link.to}
                           onClick={() => setIsMobileOpen(false)}
-                          className={`h-9 px-2.5 rounded-[8px] flex items-center gap-2.5 text-[14px] font-medium transition-colors duration-150 ${
+                          className={`h-9 px-2.5 rounded-[8px] flex items-center justify-between gap-2.5 text-[14px] font-medium transition-colors duration-150 ${
                             active
                               ? "bg-[#059669] text-white dark:bg-[#10b981] dark:text-[#0b0d0c]"
+                              : showAlert
+                              ? "bg-red-500/[0.08] text-[#dc2626] dark:bg-red-500/[0.15] dark:text-[#f87171]"
                               : "text-[#262626] dark:text-[#d4d4d8] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.04]"
                           }`}
                         >
-                          <Icon
-                            className={`w-4 h-4 shrink-0 ${
-                              active
-                                ? "text-white dark:text-[#0b0d0c]"
-                                : "text-[#525252] dark:text-[#a1a1a6]"
-                            }`}
-                            strokeWidth={1.5}
-                          />
-                          <span>{link.name}</span>
+                          <span className="flex items-center gap-2.5 min-w-0">
+                            <Icon
+                              className={`w-4 h-4 shrink-0 ${
+                                active
+                                  ? "text-white dark:text-[#0b0d0c]"
+                                  : showAlert
+                                  ? "text-[#dc2626] dark:text-[#f87171] animate-pulse"
+                                  : "text-[#525252] dark:text-[#a1a1a6]"
+                              }`}
+                              strokeWidth={1.5}
+                            />
+                            <span className="truncate">{link.name}</span>
+                          </span>
+                          {showAlert && (
+                            <span className="relative flex items-center justify-center shrink-0">
+                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#dc2626] opacity-75" />
+                              <span className="relative min-w-[18px] h-[18px] px-1 flex items-center justify-center rounded-full bg-[#dc2626] dark:bg-[#e5484d] font-mono text-[10px] font-semibold tabular-nums text-white animate-pulse">
+                                {routeUnread > 9 ? "9+" : routeUnread}
+                              </span>
+                            </span>
+                          )}
                         </Link>
                       );
                     })}

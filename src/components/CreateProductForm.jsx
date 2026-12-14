@@ -11,8 +11,128 @@ import {
   Italic,
   List,
   ListOrdered,
+  Search,
+  Check,
 } from "lucide-react";
 import toast from "react-hot-toast";
+
+export const SearchableSelect = ({
+  value,
+  onChange,
+  options = [],
+  placeholder = "Select option",
+  searchPlaceholder = "Search...",
+  className = "",
+  error,
+  disabled,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const wrapperRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target)) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const selectedOption = options.find((opt) => opt.value === value);
+  const filteredOptions = options.filter((opt) =>
+    (opt.label || "").toLowerCase().includes(searchTerm.toLowerCase())
+  );
+
+  return (
+    <div className={`relative ${className}`} ref={wrapperRef}>
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => {
+          if (!disabled) {
+            setIsOpen((prev) => !prev);
+            setSearchTerm("");
+          }
+        }}
+        className={`w-full h-10 pl-3 pr-8 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border text-left text-[13px] flex items-center justify-between focus:outline-none focus:ring-2 focus:ring-[#059669] ${
+          disabled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"
+        } ${
+          error
+            ? "border-[#dc2626] dark:border-[#e5484d]"
+            : "border-neutral-900/[0.08] dark:border-white/[0.08]"
+        } ${
+          selectedOption
+            ? "text-[#171717] dark:text-[#ededed]"
+            : "text-[#737373] dark:text-[#85858b]"
+        }`}
+      >
+        <span className="truncate">
+          {selectedOption ? selectedOption.label : placeholder}
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-[#737373] dark:text-[#85858b] shrink-0 transition-transform duration-150 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+          strokeWidth={1.5}
+        />
+      </button>
+
+      {isOpen && !disabled && (
+        <div className="absolute z-50 w-full mt-1.5 bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] rounded-[10px] shadow-[0_8px_24px_rgba(0,0,0,0.12)] dark:shadow-none overflow-hidden">
+          <div className="p-2 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
+            <div className="relative">
+              <Search
+                className="w-3.5 h-3.5 text-[#737373] dark:text-[#85858b] absolute left-2.5 top-1/2 -translate-y-1/2"
+                strokeWidth={1.5}
+              />
+              <input
+                type="text"
+                autoFocus
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder={searchPlaceholder}
+                className="w-full h-8 pl-8 pr-2.5 rounded-[6px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12.5px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] focus:outline-none focus:ring-1 focus:ring-[#059669]"
+              />
+            </div>
+          </div>
+
+          <div className="max-h-52 overflow-y-auto p-1">
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((opt) => {
+                const isSelected = opt.value === value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => {
+                      onChange({ target: { value: opt.value } });
+                      setIsOpen(false);
+                      setSearchTerm("");
+                    }}
+                    className={`w-full px-3 py-2 rounded-[6px] text-left text-[13px] flex items-center justify-between transition-colors duration-150 ${
+                      isSelected
+                        ? "bg-emerald-600/10 text-[#059669] dark:text-[#10b981] font-medium"
+                        : "text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+                    }`}
+                  >
+                    <span className="truncate">{opt.label}</span>
+                    {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+                );
+              })
+            ) : (
+              <div className="px-3 py-3 text-[12px] text-[#737373] dark:text-[#85858b] text-center">
+                No matching options
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const Select = ({
   value,
@@ -444,26 +564,25 @@ const Autocomplete = ({
   }, []);
 
   const searchGenerics = useCallback(async (query) => {
-    if (!query || query.length < 1) {
-      setSuggestions([]);
-      setCreatedGeneric(null);
-      return;
-    }
-
     setLoading(true);
     try {
-      const res = await adminApi.searchGenerics(query);
-      if (res.data?.generics) {
-        setSuggestions(res.data.generics);
+      const trimmed = (query || "").trim();
+      const res = trimmed
+        ? await adminApi.searchGenerics(trimmed)
+        : await adminApi.getGenerics();
+      const list = res.data?.generics || res.data?.data || [];
+      if (list.length > 0) {
+        setSuggestions(list);
         setCreatedGeneric(null);
       } else {
         setSuggestions([]);
-        setCreatedGeneric({ name: query, isNew: true });
+        setCreatedGeneric(trimmed ? { name: trimmed, isNew: true } : null);
       }
     } catch (err) {
       console.error("Search generics failed", err);
       setSuggestions([]);
-      setCreatedGeneric({ name: query, isNew: true });
+      const trimmed = (query || "").trim();
+      setCreatedGeneric(trimmed ? { name: trimmed, isNew: true } : null);
     } finally {
       setLoading(false);
     }
@@ -512,23 +631,41 @@ const Autocomplete = ({
         type="text"
         value={searchTerm}
         onChange={handleInputChange}
-        onFocus={() => searchTerm && setIsOpen(true)}
+        onFocus={() => {
+          setIsOpen(true);
+          if (suggestions.length === 0) {
+            searchGenerics(searchTerm);
+          }
+        }}
+        onClick={() => {
+          setIsOpen(true);
+          if (suggestions.length === 0) {
+            searchGenerics(searchTerm);
+          }
+        }}
         placeholder={placeholder}
         disabled={disabled}
-        className={`w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border text-[13px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] dark:placeholder-[#85858b] focus:outline-none focus:ring-2 focus:ring-[#059669] ${
+        className={`w-full h-10 pl-3 pr-8 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border text-[13px] text-[#171717] dark:text-[#ededed] placeholder-[#737373] dark:placeholder-[#85858b] focus:outline-none focus:ring-2 focus:ring-[#059669] ${
           error
             ? "border-[#dc2626] dark:border-[#e5484d]"
             : "border-neutral-900/[0.08] dark:border-white/[0.08]"
         } ${disabled ? "opacity-60 cursor-not-allowed" : ""}`}
       />
 
-      {loading && (
+      {loading ? (
         <div className="absolute right-3 top-1/2 -translate-y-1/2">
           <Loader2
             className="w-4 h-4 animate-spin text-[#059669] dark:text-[#10b981]"
             strokeWidth={1.5}
           />
         </div>
+      ) : (
+        <ChevronDown
+          className={`w-4 h-4 text-[#737373] dark:text-[#85858b] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none transition-transform duration-150 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+          strokeWidth={1.5}
+        />
       )}
 
       {isOpen && (filteredSuggestions.length > 0 || createdGeneric) && (
@@ -592,6 +729,17 @@ const CreateProductForm = ({
     supplier: "",
     productDescription: "",
     sideEffect: "",
+    unitPrice: "",
+    stripPrice: "",
+    packPriceInfo: "",
+    indications: "",
+    pharmacology: "",
+    dosageAdministration: "",
+    drugInteractions: "",
+    contraindications: "",
+    precautionsWarnings: "",
+    pregnancyLactation: "",
+    storageConditions: "",
     productPrice: "",
     discountPercentage: "",
     isAvailable: true,
@@ -665,6 +813,23 @@ const CreateProductForm = ({
         supplier: supplierId,
         productDescription: initialData.productDescription || "",
         sideEffect: initialData.sideEffect || "",
+        unitPrice:
+          initialData.unitPrice !== undefined && initialData.unitPrice !== null
+            ? initialData.unitPrice
+            : "",
+        stripPrice:
+          initialData.stripPrice !== undefined && initialData.stripPrice !== null
+            ? initialData.stripPrice
+            : "",
+        packPriceInfo: initialData.packPriceInfo || "",
+        indications: initialData.indications || "",
+        pharmacology: initialData.pharmacology || "",
+        dosageAdministration: initialData.dosageAdministration || "",
+        drugInteractions: initialData.drugInteractions || "",
+        contraindications: initialData.contraindications || "",
+        precautionsWarnings: initialData.precautionsWarnings || "",
+        pregnancyLactation: initialData.pregnancyLactation || "",
+        storageConditions: initialData.storageConditions || "",
         productPrice:
           initialData.productPrice !== undefined
             ? initialData.productPrice
@@ -811,7 +976,9 @@ const CreateProductForm = ({
       }
 
       const form = new FormData();
+      const seoExcludedKeys = new Set(["slug", "metaTitle", "metaDescription", "keywords"]);
       Object.keys(formData).forEach((key) => {
+        if (seoExcludedKeys.has(key)) return;
         const val = key === "productGeneric" ? genericId : formData[key];
         if (val !== undefined && val !== null) {
           form.append(key, typeof val === "boolean" ? String(val) : val);
@@ -856,33 +1023,52 @@ const CreateProductForm = ({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Image Upload Section */}
-        <div className="lg:col-span-1 space-y-4">
-          <ImageUpload
-            onImageSelect={(file) => setProductImage(file)}
-            currentImage={productImage}
-            loading={loading}
-            error={formErrors.image}
-          />
-
-          <label className="flex items-center gap-2.5 p-3 rounded-[10px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] cursor-pointer">
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {/* 1. Product Image (Top) */}
+      <div className="p-4 sm:p-5 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
+          <div>
+            <h3 className="text-[13.5px] font-semibold text-[#171717] dark:text-[#ededed]">
+              Product image
+            </h3>
+            <p className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
+              Upload a clear product photo (stored on Cloudinary)
+            </p>
+          </div>
+          <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] cursor-pointer self-start">
             <input
               type="checkbox"
               checked={!!formData.isAvailable}
               onChange={(e) => handleChange("isAvailable", e.target.checked)}
               className="w-4 h-4 accent-[#059669] rounded"
             />
-            <span className="text-[13px] text-[#171717] dark:text-[#ededed]">
-              Product is available for sale
+            <span className="text-[12.5px] font-medium text-[#171717] dark:text-[#ededed]">
+              Available for sale
             </span>
           </label>
         </div>
 
-        {/* Form Fields */}
-        <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FormField label="Product name" required className="md:col-span-2">
+        <ImageUpload
+          onImageSelect={(file) => setProductImage(file)}
+          currentImage={productImage}
+          loading={loading}
+          error={formErrors.image}
+        />
+      </div>
+
+      {/* 2. Basic Information */}
+      <div className="p-4 sm:p-5 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-4">
+        <div className="pb-2.5 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
+          <h3 className="text-[13.5px] font-semibold text-[#171717] dark:text-[#ededed]">
+            Basic information
+          </h3>
+          <p className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
+            Name, generic, category, and supplier details (SEO is generated automatically)
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField label="Product name" required className="sm:col-span-2">
             <Input
               placeholder="Enter product name"
               value={formData.productName}
@@ -920,35 +1106,19 @@ const CreateProductForm = ({
             />
           </FormField>
 
-          <div className="grid grid-cols-2 gap-3">
-            <FormField label="Strength">
-              <Input
-                placeholder="e.g. 500mg"
-                value={formData.strength}
-                onChange={(e) => handleChange("strength", e.target.value)}
-              />
-            </FormField>
-            <FormField label="Dose">
-              <Input
-                placeholder="e.g. 1+0+1"
-                value={formData.dose}
-                onChange={(e) => handleChange("dose", e.target.value)}
-              />
-            </FormField>
-          </div>
-
           <FormField label="Category">
-            <Select
+            <SearchableSelect
               value={formData.category}
               onChange={(e) => handleChange("category", e.target.value)}
               options={categories.map((c) => ({ value: c._id, label: c.name }))}
               placeholder="Select category"
+              searchPlaceholder="Search category..."
               error={formErrors.category}
             />
           </FormField>
 
           <FormField label="Subcategory">
-            <Select
+            <SearchableSelect
               value={formData.subCategory}
               onChange={(e) => handleChange("subCategory", e.target.value)}
               options={subcategories.map((s) => ({
@@ -960,11 +1130,12 @@ const CreateProductForm = ({
                   ? "Select subcategory"
                   : "Select category first"
               }
+              searchPlaceholder="Search subcategory..."
               disabled={!formData.category}
             />
           </FormField>
 
-          <FormField label="Supplier">
+          <FormField label="Supplier" className="sm:col-span-2">
             <Select
               value={formData.supplier}
               onChange={(e) => {
@@ -979,7 +1150,21 @@ const CreateProductForm = ({
               placeholder="Select supplier"
             />
           </FormField>
+        </div>
+      </div>
 
+      {/* 3. Pricing & Call for Price */}
+      <div className="p-4 sm:p-5 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-4">
+        <div className="pb-2.5 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
+          <h3 className="text-[13.5px] font-semibold text-[#171717] dark:text-[#ededed]">
+            Pricing and offers
+          </h3>
+          <p className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
+            Set unit price, discount percentage, or enable call-for-price mode
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <FormField label="Price (৳)" required={!formData.isCallForPrice}>
             <Input
               type="number"
@@ -1022,173 +1207,271 @@ const CreateProductForm = ({
             )}
           </FormField>
 
-          {/* Call for Price */}
-          <div className="md:col-span-2 p-4 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-3">
-            <label className="flex items-start gap-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={!!formData.isCallForPrice}
-                onChange={(e) =>
-                  handleChange("isCallForPrice", e.target.checked)
-                }
-                className="w-4 h-4 mt-0.5 accent-[#059669] rounded"
-              />
-              <div>
-                <span className="text-[13px] font-medium text-[#171717] dark:text-[#ededed] block">
-                  Call for price product
-                </span>
-                <span className="text-[12px] text-[#737373] dark:text-[#85858b]">
-                  Hide explicit pricing and show a hotline call prompt on the storefront
-                </span>
-              </div>
-            </label>
-            {formData.isCallForPrice && (
-              <FormField label="Call for price hint / hotline note">
-                <Input
-                  placeholder="e.g. Please call for price and availability: +8801XXXXXXXXX"
-                  value={formData.callForPriceHint}
-                  onChange={(e) =>
-                    handleChange("callForPriceHint", e.target.value)
-                  }
-                />
-              </FormField>
-            )}
-          </div>
+          <FormField label="Unit Price (৳)" hint="Single tablet / piece price">
+            <Input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="e.g. 2.50"
+              value={formData.unitPrice}
+              onChange={(e) => handleChange("unitPrice", e.target.value)}
+              className="font-mono tabular-nums"
+            />
+          </FormField>
 
-          {/* Medical Specs */}
-          <div className="md:col-span-2 p-4 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div>
-                <span className="text-[13px] font-medium text-[#171717] dark:text-[#ededed] block">
-                  Classification and medical specs
-                </span>
-                <span className="text-[12px] text-[#737373] dark:text-[#85858b]">
-                  Dosage form, pack size, manufacturer, and prescription status
-                </span>
-              </div>
-              <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] self-start">
-                <input
-                  type="checkbox"
-                  checked={!!formData.isMedicine}
-                  onChange={(e) => handleChange("isMedicine", e.target.checked)}
-                  className="w-4 h-4 accent-[#059669] rounded"
-                />
-                <span className="text-[12px] font-medium text-[#171717] dark:text-[#ededed]">
-                  Is medicine
-                </span>
-              </label>
-            </div>
+          <FormField label="Strip Price (৳)" hint="Single strip price">
+            <Input
+              type="number"
+              step="0.01"
+              min="0"
+              placeholder="e.g. 30.00"
+              value={formData.stripPrice}
+              onChange={(e) => handleChange("stripPrice", e.target.value)}
+              className="font-mono tabular-nums"
+            />
+          </FormField>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-neutral-900/[0.06] dark:border-white/[0.06]">
-              <FormField label="Dosage form">
-                <Input
-                  placeholder="e.g. Tablet, Syrup, Kit"
-                  value={formData.dosageForm}
-                  onChange={(e) => handleChange("dosageForm", e.target.value)}
-                />
-              </FormField>
-              <FormField label="Pack size">
-                <Input
-                  placeholder="e.g. 10x10 Strip, 100ml"
-                  value={formData.packSize}
-                  onChange={(e) => handleChange("packSize", e.target.value)}
-                />
-              </FormField>
-              <FormField label="Manufacturer / brand">
-                <Input
-                  placeholder="e.g. Square, Incepta"
-                  value={formData.manufacturer}
-                  onChange={(e) => handleChange("manufacturer", e.target.value)}
-                />
-              </FormField>
-            </div>
+          <FormField label="Pack / Box Price Info" hint="e.g. 11 x 12: ৳ 330.00">
+            <Input
+              type="text"
+              placeholder="e.g. 11 x 12: ৳ 330.00"
+              value={formData.packPriceInfo}
+              onChange={(e) => handleChange("packPriceInfo", e.target.value)}
+            />
+          </FormField>
+        </div>
 
-            {formData.isMedicine && (
-              <label className="flex items-center gap-2 cursor-pointer pt-1">
-                <input
-                  type="checkbox"
-                  checked={!!formData.prescriptionRequired}
-                  onChange={(e) =>
-                    handleChange("prescriptionRequired", e.target.checked)
-                  }
-                  className="w-4 h-4 accent-[#dc2626] rounded"
-                />
-                <span className="text-[12px] font-medium text-[#dc2626] dark:text-[#e5484d]">
-                  Prescription required (Rx only)
-                </span>
-              </label>
-            )}
-          </div>
-
-          {/* SEO & Metadata */}
-          <div className="md:col-span-2 p-4 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-3">
+        <div className="p-3.5 rounded-[10px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] space-y-3">
+          <label className="flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={!!formData.isCallForPrice}
+              onChange={(e) =>
+                handleChange("isCallForPrice", e.target.checked)
+              }
+              className="w-4 h-4 mt-0.5 accent-[#059669] rounded"
+            />
             <div>
               <span className="text-[13px] font-medium text-[#171717] dark:text-[#ededed] block">
-                SEO and search metadata
+                Call for price product
               </span>
-              <span className="text-[12px] text-[#737373] dark:text-[#85858b]">
-                Custom URL slug, meta title, description, and keywords
+              <span className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
+                Hide explicit pricing and show a hotline call prompt on the storefront
               </span>
             </div>
+          </label>
+          {formData.isCallForPrice && (
+            <FormField label="Call for price hint / hotline note">
+              <Input
+                placeholder="e.g. Please call for price and availability: +8801XXXXXXXXX"
+                value={formData.callForPriceHint}
+                onChange={(e) =>
+                  handleChange("callForPriceHint", e.target.value)
+                }
+              />
+            </FormField>
+          )}
+        </div>
+      </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-3 border-t border-neutral-900/[0.06] dark:border-white/[0.06]">
-              <FormField label="Custom URL slug">
-                <Input
-                  placeholder="e.g. napa-extra-500mg"
-                  value={formData.slug}
-                  onChange={(e) => handleChange("slug", e.target.value)}
-                  className="font-mono"
-                />
-              </FormField>
-              <FormField label="SEO meta title">
-                <Input
-                  placeholder="Meta title for search engines"
-                  value={formData.metaTitle}
-                  onChange={(e) => handleChange("metaTitle", e.target.value)}
-                />
-              </FormField>
-              <FormField
-                label="SEO keywords (comma-separated)"
-                className="md:col-span-2"
-              >
-                <Input
-                  placeholder="e.g. paracetamol, fever, pain relief"
-                  value={formData.keywords}
-                  onChange={(e) => handleChange("keywords", e.target.value)}
-                />
-              </FormField>
-              <FormField label="SEO meta description" className="md:col-span-2">
-                <Textarea
-                  placeholder="Meta description for search engines and social sharing..."
-                  rows={2}
-                  value={formData.metaDescription}
-                  onChange={(e) =>
-                    handleChange("metaDescription", e.target.value)
-                  }
-                />
-              </FormField>
-            </div>
+      {/* 4. Medical Specifications */}
+      <div className="p-4 sm:p-5 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
+          <div>
+            <h3 className="text-[13.5px] font-semibold text-[#171717] dark:text-[#ededed]">
+              Medical specifications
+            </h3>
+            <p className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
+              Strength, dosage, pack size, manufacturer, and prescription status
+            </p>
           </div>
-
-          {/* Description */}
-          <div className="md:col-span-2">
-            <FormattedTextarea
-              value={formData.productDescription}
-              onChange={(val) => handleChange("productDescription", val)}
-              placeholder="Enter product description..."
-              label="Description"
-              error={formErrors.productDescription}
-              rows={5}
+          <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] self-start">
+            <input
+              type="checkbox"
+              checked={!!formData.isMedicine}
+              onChange={(e) => handleChange("isMedicine", e.target.checked)}
+              className="w-4 h-4 accent-[#059669] rounded"
             />
-          </div>
+            <span className="text-[12px] font-medium text-[#171717] dark:text-[#ededed]">
+              Is medicine
+            </span>
+          </label>
+        </div>
 
-          {/* Side Effects */}
-          <FormField label="Side effects" className="md:col-span-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <FormField label="Strength">
+            <Input
+              placeholder="e.g. 500mg"
+              value={formData.strength}
+              onChange={(e) => handleChange("strength", e.target.value)}
+            />
+          </FormField>
+          <FormField label="Dose">
+            <Input
+              placeholder="e.g. 1+0+1"
+              value={formData.dose}
+              onChange={(e) => handleChange("dose", e.target.value)}
+            />
+          </FormField>
+          <FormField label="Dosage form">
+            <Input
+              placeholder="e.g. Tablet, Syrup, Kit"
+              value={formData.dosageForm}
+              onChange={(e) => handleChange("dosageForm", e.target.value)}
+            />
+          </FormField>
+          <FormField label="Pack size">
+            <Input
+              placeholder="e.g. 10x10 Strip, 100ml"
+              value={formData.packSize}
+              onChange={(e) => handleChange("packSize", e.target.value)}
+            />
+          </FormField>
+          <FormField label="Manufacturer / brand" className="sm:col-span-2">
+            <Input
+              placeholder="e.g. Square, Incepta"
+              value={formData.manufacturer}
+              onChange={(e) => handleChange("manufacturer", e.target.value)}
+            />
+          </FormField>
+        </div>
+
+        {formData.isMedicine && (
+          <label className="flex items-center gap-2 cursor-pointer pt-1">
+            <input
+              type="checkbox"
+              checked={!!formData.prescriptionRequired}
+              onChange={(e) =>
+                handleChange("prescriptionRequired", e.target.checked)
+              }
+              className="w-4 h-4 accent-[#dc2626] rounded"
+            />
+            <span className="text-[12px] font-medium text-[#dc2626] dark:text-[#e5484d]">
+              Prescription required (Rx only)
+            </span>
+          </label>
+        )}
+      </div>
+
+      {/* 5. Description & Safety Notes */}
+      <div className="p-4 sm:p-5 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-4">
+        <div className="pb-2.5 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
+          <h3 className="text-[13.5px] font-semibold text-[#171717] dark:text-[#ededed]">
+            Description and safety notes
+          </h3>
+          <p className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
+            Detailed product overview and side effects
+          </p>
+        </div>
+
+        <FormattedTextarea
+          value={formData.productDescription}
+          onChange={(val) => handleChange("productDescription", val)}
+          placeholder="Enter product description..."
+          label="Description"
+          error={formErrors.productDescription}
+          rows={5}
+        />
+
+        <FormField label="Side effects">
+          <Textarea
+            placeholder="Enter side effects..."
+            rows={3}
+            value={formData.sideEffect}
+            onChange={(e) => handleChange("sideEffect", e.target.value)}
+            className="whitespace-pre-wrap"
+          />
+        </FormField>
+      </div>
+
+      {/* Section 4: Clinical & Medical Details (Optional) */}
+      <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] p-4 sm:p-5 space-y-4">
+        <div className="border-b border-neutral-900/[0.06] dark:border-white/[0.06] pb-3">
+          <h3 className="text-[14px] font-semibold text-[#171717] dark:text-[#ededed]">
+            Clinical &amp; Medical Details (Optional)
+          </h3>
+          <p className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
+            Indications, pharmacology, dosage, interactions, and safety notes shown on the medicine page
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <FormField label="Indications">
             <Textarea
-              placeholder="Enter side effects..."
+              placeholder="Conditions this medicine treats (e.g. Headache, Migraine, Fever...)"
               rows={3}
-              value={formData.sideEffect}
-              onChange={(e) => handleChange("sideEffect", e.target.value)}
+              value={formData.indications}
+              onChange={(e) => handleChange("indications", e.target.value)}
+              className="whitespace-pre-wrap"
+            />
+          </FormField>
+
+          <FormField label="Pharmacology">
+            <Textarea
+              placeholder="Mechanism of action & pharmacological properties..."
+              rows={3}
+              value={formData.pharmacology}
+              onChange={(e) => handleChange("pharmacology", e.target.value)}
+              className="whitespace-pre-wrap"
+            />
+          </FormField>
+
+          <FormField label="Dosage & Administration">
+            <Textarea
+              placeholder="Adult dose, child dose, and administration instructions..."
+              rows={3}
+              value={formData.dosageAdministration}
+              onChange={(e) => handleChange("dosageAdministration", e.target.value)}
+              className="whitespace-pre-wrap"
+            />
+          </FormField>
+
+          <FormField label="Drug Interactions">
+            <Textarea
+              placeholder="Interactions with other drugs or food..."
+              rows={3}
+              value={formData.drugInteractions}
+              onChange={(e) => handleChange("drugInteractions", e.target.value)}
+              className="whitespace-pre-wrap"
+            />
+          </FormField>
+
+          <FormField label="Contraindications">
+            <Textarea
+              placeholder="Conditions where this medicine must not be used..."
+              rows={3}
+              value={formData.contraindications}
+              onChange={(e) => handleChange("contraindications", e.target.value)}
+              className="whitespace-pre-wrap"
+            />
+          </FormField>
+
+          <FormField label="Precautions & Warnings">
+            <Textarea
+              placeholder="Important precautions and warnings..."
+              rows={3}
+              value={formData.precautionsWarnings}
+              onChange={(e) => handleChange("precautionsWarnings", e.target.value)}
+              className="whitespace-pre-wrap"
+            />
+          </FormField>
+
+          <FormField label="Pregnancy & Lactation">
+            <Textarea
+              placeholder="Safety information during pregnancy and breastfeeding..."
+              rows={2}
+              value={formData.pregnancyLactation}
+              onChange={(e) => handleChange("pregnancyLactation", e.target.value)}
+              className="whitespace-pre-wrap"
+            />
+          </FormField>
+
+          <FormField label="Storage Conditions">
+            <Textarea
+              placeholder="e.g. Store below 30°C, protect from light and moisture..."
+              rows={2}
+              value={formData.storageConditions}
+              onChange={(e) => handleChange("storageConditions", e.target.value)}
               className="whitespace-pre-wrap"
             />
           </FormField>

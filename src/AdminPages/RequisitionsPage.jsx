@@ -49,6 +49,7 @@ export default function RequisitionsPage() {
   // Fulfill Drawer
   const [fulfillingReq, setFulfillingReq] = useState(null);
   const [approvedRetailers, setApprovedRetailers] = useState([]);
+  const [catalogProducts, setCatalogProducts] = useState([]);
   const [supplyingMode, setSupplyingMode] = useState("central");
   const [selectedRetailerStoreId, setSelectedRetailerStoreId] = useState("");
   const [fulfillmentItems, setFulfillmentItems] = useState([]);
@@ -108,7 +109,18 @@ export default function RequisitionsPage() {
         console.warn("Could not load retailers list", e);
       }
     };
+    const fetchCatalogProducts = async () => {
+      try {
+        const res = await adminApi.getProducts({ page: 1, limit: 500 });
+        if (!cancelled && res.data?.success) {
+          setCatalogProducts(res.data.products || res.data.data || []);
+        }
+      } catch (e) {
+        // silent fallback
+      }
+    };
     fetchRetailers();
+    fetchCatalogProducts();
     return () => {
       cancelled = true;
     };
@@ -141,34 +153,103 @@ export default function RequisitionsPage() {
     }
   };
 
-  const handleOpenFulfillModal = (req) => {
+  const findMatchedProductPrice = useCallback(
+    (medicineName, genericName, list = catalogProducts) => {
+      if (!medicineName || !Array.isArray(list) || list.length === 0) return null;
+      const targetName = medicineName.trim().toLowerCase();
+      const targetGeneric = (genericName || "").trim().toLowerCase();
+
+      const exact = list.find(
+        (p) => (p.productName || "").trim().toLowerCase() === targetName
+      );
+      if (exact) return Number(exact.productPrice || 0);
+
+      const partial = list.find((p) => {
+        const pName = (p.productName || "").trim().toLowerCase();
+        return pName.includes(targetName) || targetName.includes(pName);
+      });
+      if (partial) return Number(partial.productPrice || 0);
+
+      if (targetGeneric) {
+        const byGen = list.find(
+          (p) => (p.productGeneric || "").trim().toLowerCase() === targetGeneric
+        );
+        if (byGen) return Number(byGen.productPrice || 0);
+      }
+      return null;
+    },
+    [catalogProducts]
+  );
+
+  const handleOpenFulfillModal = async (req) => {
     setFulfillingReq(req);
     setSupplyingMode("central");
     setSelectedRetailerStoreId("");
-    setAdminNotes("Dispatched via Central Medical Supply Depot");
+    setAdminNotes("");
 
     const items = (req.items || []).map((it) => {
       const suppliedTotal = (req.fulfillments || []).reduce((acc, f) => {
+        if (f.deliveryStatus === "rejected") return acc;
         const matching = f.items?.find(
           (fi) => fi.medicineName === it.medicineName
         );
         return acc + (matching?.quantitySupplied || 0);
       }, 0);
       const remaining = Math.max(0, it.quantityRequired - suppliedTotal);
+      const matchedPrice = findMatchedProductPrice(it.medicineName, it.genericName);
 
       return {
         medicineName: it.medicineName,
         genericName: it.genericName || "",
         quantityRequired: it.quantityRequired,
         alreadySupplied: suppliedTotal,
-        quantitySupplied: remaining > 0 ? remaining : 1,
-        unitPrice: 0,
+        quantitySupplied: remaining > 0 ? remaining : it.quantityRequired,
+        unitPrice: matchedPrice !== null ? matchedPrice : 0,
         unit: it.unit || "box",
         isConfirmed: remaining > 0,
       };
     });
 
     setFulfillmentItems(items);
+
+    // For any item not found in preloaded catalog, query backend search
+    const missingIndices = items
+      .map((it, idx) => (it.unitPrice === 0 ? idx : -1))
+      .filter((idx) => idx !== -1);
+
+    if (missingIndices.length > 0) {
+      Promise.all(
+        missingIndices.map(async (idx) => {
+          try {
+            const res = await adminApi.getProductsFiltered({
+              search: items[idx].medicineName,
+              limit: 5,
+            });
+            const found = res.data?.products || res.data?.data || [];
+            const price = findMatchedProductPrice(
+              items[idx].medicineName,
+              items[idx].genericName,
+              found
+            );
+            return { idx, price };
+          } catch {
+            return { idx, price: null };
+          }
+        })
+      ).then((results) => {
+        setFulfillmentItems((prev) => {
+          const next = [...prev];
+          let changed = false;
+          for (const { idx, price } of results) {
+            if (price !== null && next[idx] && next[idx].unitPrice === 0) {
+              next[idx] = { ...next[idx], unitPrice: price };
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      });
+    }
   };
 
   const handleAdminFulfillSubmit = async (e) => {
@@ -235,7 +316,146 @@ export default function RequisitionsPage() {
   };
 
   const handlePrintChallan = () => {
-    window.print();
+    const iframe = document.getElementById("requisition-a4-invoice-iframe");
+    if (iframe?.contentWindow) {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    } else {
+      window.print();
+    }
+  };
+
+  const buildRequisitionInvoiceHtml = (activeChallan, reqObj, fulfillmentObj) => {
+    const supplying = activeChallan?.supplyingStore || fulfillmentObj?.supplyingStore || {};
+    const requesting = activeChallan?.requestingStore || reqObj?.requestingStore || {};
+    const itemsList = activeChallan?.items || fulfillmentObj?.items || [];
+    const totalVal = activeChallan?.totalAmount ?? fulfillmentObj?.totalAmount ?? 0;
+    const invoiceNum = String(
+      activeChallan?.challanNumber || fulfillmentObj?.challanNumber || ""
+    ).replace(/^CHAL-/i, "INV-");
+    const reqNum = activeChallan?.requisitionId || reqObj?.requisitionId || reqObj?._id || "";
+    const invDate = new Date(
+      activeChallan?.date || activeChallan?.createdAt || fulfillmentObj?.fulfilledAt || Date.now()
+    ).toLocaleDateString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+
+    const supAddr = formatAddress(supplying?.storeAddress) || "—";
+    const reqAddr = formatAddress(requesting?.storeAddress) || "—";
+    const deliveryStatus = String(
+      activeChallan?.deliveryStatus || fulfillmentObj?.deliveryStatus || "ready_for_pickup"
+    ).replace(/_/g, " ");
+
+    const itemsRows = itemsList
+      .map(
+        (item, idx) => `
+      <tr>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${idx + 1}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee;"><strong>${item.medicineName || "Medicine"}</strong></td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">BDT ${Number(item.unitPrice || 0).toFixed(2)}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: center;">${item.quantitySupplied || 0}</td>
+        <td style="padding: 10px; border-bottom: 1px solid #eee; text-align: right;">BDT ${Number(item.totalPrice || 0).toFixed(2)}</td>
+      </tr>`
+      )
+      .join("");
+
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Invoice ${invoiceNum}</title>
+  <style>
+    @page { size: A4 portrait; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #333; margin: 0; padding: 20px; background-color: #f3f4f6; }
+    .invoice-card { width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; padding: 18mm 16mm; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); display: flex; flex-direction: column; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #00a859; padding-bottom: 16px; margin-bottom: 22px; }
+    .brand-name { font-size: 28px; font-weight: bold; color: #00a859; }
+    .invoice-title { font-size: 20px; color: #555; text-transform: uppercase; letter-spacing: 1px; }
+    .info-grid { display: flex; justify-content: space-between; gap: 24px; margin-bottom: 22px; font-size: 13px; line-height: 1.6; }
+    .table { width: 100%; border-collapse: collapse; margin-bottom: 22px; font-size: 13px; }
+    .table th { background-color: #f2f8f5; color: #00a859; padding: 10px; text-align: left; border-bottom: 2px solid #00a859; }
+    .totals { width: 280px; margin-left: auto; font-size: 13px; line-height: 1.8; }
+    .totals div { display: flex; justify-content: space-between; padding: 4px 0; }
+    .grand-total { font-weight: bold; font-size: 17px; color: #00a859; border-top: 2px solid #00a859; padding-top: 8px; margin-top: 8px; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: bold; background: #e6f7ef; color: #00a859; text-transform: uppercase; }
+    .signatures { display: flex; justify-content: space-between; gap: 40px; margin-top: 40px; text-align: center; font-size: 12px; }
+    .sig-box { flex: 1; border-top: 1px solid #ccc; padding-top: 8px; }
+    .footer { text-align: center; margin-top: auto; padding-top: 20px; border-top: 1px solid #eee; font-size: 12px; color: #777; }
+    @media print {
+      body { background: #fff; padding: 0; }
+      .invoice-card { width: 100%; min-height: auto; box-shadow: none; border-radius: 0; padding: 0; margin: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="invoice-card">
+    <div class="header">
+      <div>
+        <div class="brand-name">MediSynthia</div>
+        <div style="font-size: 13px; color: #666;">Inter-Store Medicine Transfer Invoice</div>
+      </div>
+      <div style="text-align: right;">
+        <div class="invoice-title">CASH MEMO / INVOICE</div>
+        <div style="font-size: 13px; color: #888;">Invoice: <strong>#${invoiceNum}</strong></div>
+        <div style="font-size: 13px; color: #888;">Req ID: <strong>#${reqNum}</strong></div>
+        <div style="font-size: 13px; color: #888;">Date: ${invDate}</div>
+      </div>
+    </div>
+
+    <div class="info-grid">
+      <div style="max-width: 48%;">
+        <strong style="color: #00a859;">SUPPLIED BY:</strong><br>
+        <strong>${supplying?.storeName || fulfillmentObj?.supplyingStoreName || "MediSynthia Central Supply"}</strong><br>
+        <strong>Owner:</strong> ${supplying?.ownerName || "Platform Administration"}<br>
+        <strong>Phone:</strong> ${supplying?.phone || "—"}<br>
+        ${supplying?.tradeLicenseNo ? `<strong>Trade Lic:</strong> ${supplying.tradeLicenseNo}<br>` : ""}
+        ${supplying?.drugLicenseNo ? `<strong>Drug Lic:</strong> ${supplying.drugLicenseNo}<br>` : ""}
+        <strong>Address:</strong> ${supAddr}
+      </div>
+      <div style="text-align: right; max-width: 48%;">
+        <strong style="color: #00a859;">DELIVERED TO:</strong><br>
+        <strong>${requesting?.storeName || "Receiving Pharmacy"}</strong><br>
+        <strong>Owner:</strong> ${requesting?.ownerName || "—"}<br>
+        <strong>Phone:</strong> ${requesting?.phone || "—"}<br>
+        ${requesting?.tradeLicenseNo ? `<strong>Trade Lic:</strong> ${requesting.tradeLicenseNo}<br>` : ""}
+        ${requesting?.drugLicenseNo ? `<strong>Drug Lic:</strong> ${requesting.drugLicenseNo}<br>` : ""}
+        <strong>Address:</strong> ${reqAddr}<br>
+        <strong>Status:</strong> <span class="badge">${deliveryStatus}</span>
+      </div>
+    </div>
+
+    <table class="table">
+      <thead>
+        <tr>
+          <th style="text-align: center; width: 40px;">#</th>
+          <th>Medicine / Item Description</th>
+          <th style="text-align: center;">Unit Price</th>
+          <th style="text-align: center;">Qty</th>
+          <th style="text-align: right;">Total</th>
+        </tr>
+      </thead>
+      <tbody>${itemsRows}</tbody>
+    </table>
+
+    <div class="totals">
+      <div class="grand-total"><span>Total Amount:</span> <span>BDT ${Number(totalVal).toFixed(2)}</span></div>
+    </div>
+
+    <div class="signatures">
+      <div class="sig-box">Dispatched by (Supplying Store)<br><span style="color:#888;font-size:11px;">Date &amp; Seal</span></div>
+      <div class="sig-box">Received by (Receiving Store)<br><span style="color:#888;font-size:11px;">Date &amp; Verification</span></div>
+    </div>
+
+    <div class="footer">
+      <p>Thank you for shopping with MediSynthia!</p>
+      <p style="font-size: 11px;">This is a computer-generated invoice and does not require a physical signature.</p>
+    </div>
+  </div>
+</body>
+</html>`;
   };
 
   const handleOpenEditModal = (req) => {
@@ -515,24 +735,69 @@ export default function RequisitionsPage() {
                   </td>
                   <td className="px-4 py-3 text-[12px]">
                     {req.fulfillments?.length > 0 ? (
-                      <div className="space-y-1">
-                        {req.fulfillments.map((f, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => handleOpenChallan(req, f)}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] font-mono text-[11px] tabular-nums transition-colors duration-150"
-                            title="Click to view and print transfer challan"
-                          >
-                            <FileCheck
-                              className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
-                              strokeWidth={1.5}
-                            />
-                            <span>
-                              {f.challanNumber} (৳{f.totalAmount})
-                            </span>
-                          </button>
-                        ))}
+                      <div className="space-y-1.5">
+                        {req.fulfillments.map((f, idx) => {
+                          const st = f.deliveryStatus || "pending_confirmation";
+                          const badgeMap = {
+                            pending_confirmation: {
+                              label: "Awaiting Confirm",
+                              cls: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
+                            },
+                            confirmed: {
+                              label: "Confirmed",
+                              cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+                            },
+                            rejected: {
+                              label: "Declined",
+                              cls: "bg-red-500/10 text-red-600 dark:text-red-400",
+                            },
+                            dispatched: {
+                              label: "Dispatched",
+                              cls: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
+                            },
+                            received: {
+                              label: "Received",
+                              cls: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300",
+                            },
+                            ready_for_pickup: {
+                              label: "Ready",
+                              cls: "bg-neutral-500/10 text-neutral-600 dark:text-neutral-300",
+                            },
+                          };
+                          const badge = badgeMap[st] || badgeMap.pending_confirmation;
+
+                          return (
+                            <div key={idx} className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenChallan(req, f)}
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] font-mono text-[11px] tabular-nums transition-colors duration-150"
+                                title="Click to view offer / invoice"
+                              >
+                                <FileCheck
+                                  className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
+                                  strokeWidth={1.5}
+                                />
+                                <span>
+                                  {f.challanNumber} (৳{f.totalAmount})
+                                </span>
+                                <span className={`px-1.5 py-0.5 rounded font-sans text-[10px] font-medium ${badge.cls}`}>
+                                  {badge.label}
+                                </span>
+                              </button>
+                              {st === "confirmed" && (
+                                <button
+                                  type="button"
+                                  disabled={updatingChallanStatus}
+                                  onClick={() => handleUpdateChallanStatus(f.challanNumber, "dispatched")}
+                                  className="px-2 py-1 rounded-[6px] bg-[#059669] hover:opacity-90 text-white text-[10px] font-semibold transition-opacity"
+                                >
+                                  Dispatch
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     ) : (
                       <span className="text-[#737373] dark:text-[#85858b]">
@@ -554,15 +819,6 @@ export default function RequisitionsPage() {
                           >
                             <PackagePlus className="w-3.5 h-3.5" strokeWidth={1.5} />
                             <span>Supply</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditModal(req)}
-                            className="w-8 h-8 rounded-[6px] flex items-center justify-center text-[#525252] dark:text-[#a1a1a6] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-neutral-900/[0.04] dark:hover:bg-white/[0.06] transition-colors duration-150"
-                            title="Edit requisition"
-                            aria-label="Edit requisition"
-                          >
-                            <Pencil className="w-3.5 h-3.5" strokeWidth={1.5} />
                           </button>
                           <button
                             type="button"
@@ -773,21 +1029,14 @@ export default function RequisitionsPage() {
                       <div className="grid grid-cols-2 gap-3 pt-2.5 border-t border-neutral-900/[0.06] dark:border-white/[0.06]">
                         <div>
                           <label className="block text-[11px] text-[#525252] dark:text-[#a1a1a6] mb-1">
-                            Qty to supply ({item.unit})
+                            Qty requested ({item.unit}) — Locked
                           </label>
                           <input
                             type="number"
-                            min="1"
+                            readOnly
                             value={item.quantitySupplied}
-                            onChange={(e) => {
-                              const updated = [...fulfillmentItems];
-                              updated[idx].quantitySupplied = Math.max(
-                                1,
-                                Number(e.target.value)
-                              );
-                              setFulfillmentItems(updated);
-                            }}
-                            className="w-full h-9 px-2.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[12px] font-mono tabular-nums text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+                            title="Retailer requested quantity cannot be modified"
+                            className="w-full h-9 px-2.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-neutral-100 dark:bg-neutral-800/70 text-[12px] font-mono tabular-nums text-[#525252] dark:text-[#a1a1a6] cursor-not-allowed focus:outline-none"
                           />
                         </div>
                         <div>
@@ -823,7 +1072,7 @@ export default function RequisitionsPage() {
                 type="text"
                 value={adminNotes}
                 onChange={(e) => setAdminNotes(e.target.value)}
-                placeholder="e.g. Dispatched via Central Express"
+                placeholder="Optional notes or remarks..."
                 className="w-full h-10 px-3 rounded-[8px] bg-[#fafafa] dark:bg-[#141415] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[13px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
               />
             </div>
@@ -880,254 +1129,119 @@ export default function RequisitionsPage() {
         )}
       </DrawerShell>
 
-      {/* Printable Challan Modal */}
+      {/* Printable Challan Modal (Standard A4 Invoice Format) */}
       <ModalShell
         isOpen={Boolean(
           isChallanModalOpen && selectedReq && selectedFulfillment
         )}
         onClose={() => setIsChallanModalOpen(false)}
-        title="Inter-pharmacy delivery invoice"
-        maxWidth="max-w-3xl"
+        title={`Invoice Preview (A4) — ${String(
+          (challanDetailsData || selectedFulfillment)?.challanNumber || ""
+        ).replace(/^CHAL-/i, "INV-")}`}
+        maxWidth="max-w-5xl"
       >
         {selectedReq && selectedFulfillment && (
-          <div className="space-y-5">
-            <div className="flex flex-wrap items-center justify-end gap-2 pb-4 border-b border-neutral-900/[0.08] dark:border-white/[0.08] print:hidden">
-              <select
-                value={
-                  challanDetailsData?.deliveryStatus ||
-                  selectedFulfillment?.deliveryStatus ||
-                  "ready_for_pickup"
-                }
-                disabled={updatingChallanStatus}
-                onChange={(e) =>
-                  handleUpdateChallanStatus(
-                    selectedFulfillment.challanNumber,
-                    e.target.value
-                  )
-                }
-                className="h-8 px-2.5 rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
-              >
-                <option value="ready_for_pickup">Ready for pickup</option>
-                <option value="dispatched">Dispatched</option>
-                <option value="received">Received</option>
-              </select>
-              <button
-                type="button"
-                onClick={handlePrintChallan}
-                className="h-8 px-3 rounded-[8px] bg-[#059669] hover:opacity-90 text-white text-[12px] font-medium flex items-center gap-1.5"
-              >
-                <Printer className="w-3.5 h-3.5" strokeWidth={1.5} />
-                <span>Print / save PDF</span>
-              </button>
-            </div>
-
+          <div className="space-y-4">
             {(() => {
-              const activeChallan = challanDetailsData || selectedFulfillment;
-              const supplying =
-                challanDetailsData?.supplyingStore ||
-                selectedFulfillment?.supplyingStore;
-              const requesting =
-                challanDetailsData?.requestingStore ||
-                selectedReq?.requestingStore;
-              const itemsList =
-                challanDetailsData?.items || selectedFulfillment?.items || [];
-              const totalVal =
-                challanDetailsData?.totalAmount ??
-                selectedFulfillment?.totalAmount ??
-                0;
-
+              const currentStatus =
+                challanDetailsData?.deliveryStatus ||
+                selectedFulfillment?.deliveryStatus ||
+                "pending_confirmation";
               return (
-                <div
-                  ref={challanPrintRef}
-                  className="p-6 rounded-[10px] bg-white text-[#171717] border border-neutral-900/[0.08] space-y-6"
-                >
-                  <div className="flex justify-between items-start border-b border-neutral-900/[0.12] pb-4">
-                    <div>
-                      <h1 className="text-[20px] font-semibold text-[#171717]">
-                        MediSynthia
-                      </h1>
-                      <p className="text-[12px] text-[#737373]">
-                        Inter-store medicine transfer invoice
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <div className="font-mono text-[13px] font-medium text-[#171717]">
-                        {String(
-                          activeChallan.challanNumber ||
-                            selectedFulfillment.challanNumber ||
-                            ""
-                        ).replace(/^CHAL-/i, "INV-")}
-                      </div>
-                      <div className="font-mono text-[11px] text-[#737373]">
-                        Date:{" "}
-                        {new Date(
-                          activeChallan.date ||
-                            activeChallan.createdAt ||
-                            selectedFulfillment.fulfilledAt ||
-                            Date.now()
-                        ).toLocaleDateString()}
-                      </div>
-                      <div className="font-mono text-[11px] text-[#737373]">
-                        Req ID:{" "}
-                        {challanDetailsData?.requisitionId ||
-                          selectedReq.requisitionId ||
-                          selectedReq._id}
-                      </div>
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-neutral-900/[0.08] dark:border-white/[0.08]">
+                  <div className="text-[12px]">
+                    {currentStatus === "pending_confirmation" && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-amber-500/10 text-amber-700 dark:text-amber-300 font-medium">
+                        Waiting for requesting retailer to confirm before dispatch
+                      </span>
+                    )}
+                    {currentStatus === "confirmed" && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-medium">
+                        Confirmed by retailer — Ready to dispatch
+                      </span>
+                    )}
+                    {currentStatus === "rejected" && (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] bg-red-500/10 text-red-600 dark:text-red-400 font-medium">
+                        Declined by retailer
+                        {selectedFulfillment?.rejectionReason
+                          ? `: ${selectedFulfillment.rejectionReason}`
+                          : ""}
+                      </span>
+                    )}
                   </div>
 
-                  <div className="grid grid-cols-2 gap-6 bg-[#fafafa] p-4 rounded-[8px] border border-neutral-900/[0.06] text-[12px]">
-                    <div>
-                      <div className="font-medium text-[#059669] mb-1 flex items-center gap-1">
-                        <Store className="w-3.5 h-3.5" strokeWidth={1.5} />
-                        <span>Supplied by</span>
-                      </div>
-                      <div className="font-medium text-[13px] text-[#171717]">
-                        {supplying?.storeName ||
-                          selectedFulfillment.supplyingStoreName ||
-                          "MediSynthia Central Supply"}
-                      </div>
-                      <div className="text-[#525252]">
-                        Owner:{" "}
-                        {supplying?.ownerName || "Platform Administration"}
-                      </div>
-                      <div className="text-[#525252]">
-                        Phone: {supplying?.phone || "—"}
-                      </div>
-                      {supplying?.tradeLicenseNo && (
-                        <div className="font-mono text-[#525252]">
-                          Trade Lic: {supplying.tradeLicenseNo}
-                        </div>
-                      )}
-                      {supplying?.drugLicenseNo && (
-                        <div className="font-mono text-[#525252]">
-                          Drug Lic: {supplying.drugLicenseNo}
-                        </div>
-                      )}
-                      {formatAddress(supplying?.storeAddress) && (
-                        <div className="text-[#737373] mt-1 flex items-start gap-1">
-                          <MapPin
-                            className="w-3 h-3 text-[#059669] shrink-0 mt-0.5"
-                            strokeWidth={1.5}
-                          />
-                          <span>{formatAddress(supplying.storeAddress)}</span>
-                        </div>
-                      )}
-                    </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(currentStatus === "confirmed" ||
+                      currentStatus === "ready_for_pickup") && (
+                      <button
+                        type="button"
+                        disabled={updatingChallanStatus}
+                        onClick={() =>
+                          handleUpdateChallanStatus(
+                            selectedFulfillment.challanNumber,
+                            "dispatched"
+                          )
+                        }
+                        className="h-8 px-3 rounded-[8px] bg-sky-600 hover:bg-sky-700 text-white text-[12px] font-semibold"
+                      >
+                        Dispatch / Send Medicine
+                      </button>
+                    )}
 
-                    <div>
-                      <div className="font-medium text-[#059669] mb-1 flex items-center gap-1">
-                        <Building2 className="w-3.5 h-3.5" strokeWidth={1.5} />
-                        <span>Delivered to</span>
-                      </div>
-                      <div className="font-medium text-[13px] text-[#171717]">
-                        {requesting?.storeName || "Receiving Pharmacy"}
-                      </div>
-                      <div className="text-[#525252]">
-                        Owner: {requesting?.ownerName || "—"}
-                      </div>
-                      <div className="text-[#525252]">
-                        Phone: {requesting?.phone || "—"}
-                      </div>
-                      {requesting?.tradeLicenseNo && (
-                        <div className="font-mono text-[#525252]">
-                          Trade Lic: {requesting.tradeLicenseNo}
-                        </div>
-                      )}
-                      {requesting?.drugLicenseNo && (
-                        <div className="font-mono text-[#525252]">
-                          Drug Lic: {requesting.drugLicenseNo}
-                        </div>
-                      )}
-                      {formatAddress(requesting?.storeAddress) && (
-                        <div className="text-[#737373] mt-1 flex items-start gap-1">
-                          <MapPin
-                            className="w-3 h-3 text-[#059669] shrink-0 mt-0.5"
-                            strokeWidth={1.5}
-                          />
-                          <span>{formatAddress(requesting.storeAddress)}</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
+                    <select
+                      value={currentStatus}
+                      disabled={updatingChallanStatus}
+                      onChange={(e) =>
+                        handleUpdateChallanStatus(
+                          selectedFulfillment.challanNumber,
+                          e.target.value
+                        )
+                      }
+                      className="h-8 px-2.5 rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+                    >
+                      <option value="pending_confirmation">
+                        Awaiting Retailer Confirmation
+                      </option>
+                      <option value="confirmed">Confirmed by Retailer</option>
+                      <option value="ready_for_pickup">Ready for pickup</option>
+                      <option
+                        value="dispatched"
+                        disabled={
+                          currentStatus === "pending_confirmation" ||
+                          currentStatus === "rejected"
+                        }
+                      >
+                        Dispatched
+                      </option>
+                      <option value="received">Received</option>
+                      <option value="rejected">Declined</option>
+                    </select>
 
-                  <div>
-                    <h3 className="text-[12px] font-medium text-[#525252] mb-2">
-                      Dispatched medicine items
-                    </h3>
-                    <table className="w-full text-left border-collapse text-[12px] border border-neutral-900/[0.1]">
-                      <thead>
-                        <tr className="bg-[#fafafa] border-b border-neutral-900/[0.1] font-medium text-[#525252]">
-                          <th className="p-2 border-r border-neutral-900/[0.08]">
-                            #
-                          </th>
-                          <th className="p-2 border-r border-neutral-900/[0.08]">
-                            Medicine name
-                          </th>
-                          <th className="p-2 border-r border-neutral-900/[0.08] text-center">
-                            Qty supplied
-                          </th>
-                          <th className="p-2 border-r border-neutral-900/[0.08] text-right">
-                            Unit price
-                          </th>
-                          <th className="p-2 text-right">Total</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-neutral-900/[0.08]">
-                        {itemsList.map((item, idx) => (
-                          <tr key={idx}>
-                            <td className="p-2 border-r border-neutral-900/[0.08] font-mono tabular-nums">
-                              {idx + 1}
-                            </td>
-                            <td className="p-2 border-r border-neutral-900/[0.08] font-medium text-[#171717]">
-                              {item.medicineName}
-                            </td>
-                            <td className="p-2 border-r border-neutral-900/[0.08] text-center font-mono tabular-nums">
-                              {item.quantitySupplied}
-                            </td>
-                            <td className="p-2 border-r border-neutral-900/[0.08] text-right font-mono tabular-nums">
-                              ৳{item.unitPrice?.toFixed(2)}
-                            </td>
-                            <td className="p-2 text-right font-mono tabular-nums font-medium">
-                              ৳{item.totalPrice?.toFixed(2)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="bg-[#fafafa] border-t border-neutral-900/[0.15] font-medium text-[13px]">
-                          <td colSpan={4} className="p-2.5 text-right">
-                            Total transfer value
-                          </td>
-                          <td className="p-2.5 text-right font-mono tabular-nums text-[#059669]">
-                            ৳{Number(totalVal).toFixed(2)}
-                          </td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-
-                  <div className="pt-10 grid grid-cols-2 gap-8 text-[12px] text-center">
-                    <div>
-                      <div className="border-t border-neutral-900/[0.2] pt-2 font-medium text-[#171717]">
-                        Dispatched by (Supplying store)
-                      </div>
-                      <div className="text-[11px] text-[#737373]">
-                        Date and seal
-                      </div>
-                    </div>
-                    <div>
-                      <div className="border-t border-neutral-900/[0.2] pt-2 font-medium text-[#171717]">
-                        Received by (Receiving store)
-                      </div>
-                      <div className="text-[11px] text-[#737373]">
-                        Date and verification
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={handlePrintChallan}
+                      className="h-8 px-3 rounded-[8px] bg-[#059669] hover:opacity-90 text-white text-[12px] font-medium flex items-center gap-1.5"
+                    >
+                      <Printer className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>Print A4</span>
+                    </button>
                   </div>
                 </div>
               );
             })()}
+
+            <div className="max-h-[75vh] overflow-auto bg-[#f4f4f5] dark:bg-[#141415] p-3 sm:p-4 rounded-[10px] flex justify-center">
+              <iframe
+                id="requisition-a4-invoice-iframe"
+                title="Requisition Invoice A4"
+                srcDoc={buildRequisitionInvoiceHtml(
+                  challanDetailsData || selectedFulfillment,
+                  selectedReq,
+                  selectedFulfillment
+                )}
+                className="w-[210mm] min-h-[297mm] bg-white shadow-lg border border-neutral-900/[0.1] rounded"
+              />
+            </div>
           </div>
         )}
       </ModalShell>

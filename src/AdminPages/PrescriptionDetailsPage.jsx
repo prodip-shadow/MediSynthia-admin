@@ -85,7 +85,7 @@ function PrescriptionDetailsPage() {
       const url = prescription.prescriptionUrl.startsWith("http")
         ? prescription.prescriptionUrl
         : `${API_URL}${prescription.prescriptionUrl}`;
-      window.open(url, "_blank");
+      window.open(url, "_blank", "noopener,noreferrer");
     }
   };
 

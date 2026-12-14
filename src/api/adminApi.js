@@ -400,19 +400,22 @@ export const adminApi = {
     apiClient.patch(`/retailer/admin/reject/${id}`, { reason }),
   getRetailerHistory: (id) => apiClient.get(`/retailer/admin/history/${id}`),
 
-  // Medicine Applications
-  getMedicineApplications: ({ page = 1, limit = 10, status, search } = {}) => {
+  // Store Products (Retailer Approval)
+  getStoreProductsAdmin: ({ page = 1, limit = 50, status, search } = {}) => {
     const params = new URLSearchParams();
     params.set("page", page);
     params.set("limit", limit);
     if (status) params.set("status", status);
     if (search) params.set("search", search);
-    return apiClient.get(`/medicine-application/admin/all?${params.toString()}`);
+    return apiClient.get(`/store-owner-product/admin/all?${params.toString()}`);
   },
-  approveMedicineApplication: (id) =>
-    apiClient.patch(`/medicine-application/admin/approve/${id}`),
-  rejectMedicineApplication: (id, reason) =>
-    apiClient.patch(`/medicine-application/admin/reject/${id}`, { reason }),
+  approveStoreProductsAdmin: ({ productIds, approveAllPending = false } = {}) =>
+    apiClient.patch(`/store-owner-product/admin/approve`, {
+      productIds,
+      approveAllPending,
+    }),
+  rejectStoreProductAdmin: (id, reason) =>
+    apiClient.patch(`/store-owner-product/admin/reject/${id}`, { reason }),
 
   // Coupons
   getCoupons: ({ page = 1, limit = 10, status, search } = {}) => {
@@ -460,5 +463,7 @@ export const adminApi = {
   getNotificationUnreadCount: () => apiClient.get("/notification/unread-count"),
   markNotificationAsRead: (id) => apiClient.patch(`/notification/${id}/read`),
   markAllNotificationsAsRead: () => apiClient.patch("/notification/read-all"),
+  markNotificationsReadByType: (types) =>
+    apiClient.patch("/notification/read-by-type", { types }),
   deleteNotification: (id) => apiClient.delete(`/notification/${id}`),
 };
