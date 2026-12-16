@@ -433,10 +433,11 @@ export const adminApi = {
   toggleCouponStatus: (id) => apiClient.patch(`/coupon/admin/${id}/status`),
 
   // B2B Requisitions & Challans (Platform oversight)
-  getRequisitions: ({ page = 1, limit = 20, status, search } = {}) => {
+  getRequisitions: ({ page = 1, limit = 20, tab, status, search } = {}) => {
     const params = new URLSearchParams();
     params.set("page", page);
     params.set("limit", limit);
+    if (tab && tab !== "all") params.set("tab", tab);
     if (status) params.set("status", status);
     if (search) params.set("search", search);
     return apiClient.get(`/api/requisition/admin/all?${params.toString()}`);
@@ -449,9 +450,10 @@ export const adminApi = {
     apiClient.delete(`/api/requisition/${id}`),
   updateRequisition: (id, data) =>
     apiClient.put(`/api/requisition/${id}`, data),
-  updateChallanDeliveryStatus: (challanNumber, deliveryStatus) =>
+  updateChallanDeliveryStatus: (challanNumber, deliveryStatus, password) =>
     apiClient.patch(`/api/requisition/challan/${challanNumber}/status`, {
       deliveryStatus,
+      ...(password ? { password } : {}),
     }),
 
   // Update order items & shipping address (Admin)

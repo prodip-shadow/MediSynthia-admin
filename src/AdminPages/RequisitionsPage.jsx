@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   FileSpreadsheet,
   CheckCircle2,
@@ -16,8 +17,10 @@ import {
   Plus,
   Loader2,
   X,
+  Lock,
 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
+import { useAuth } from "../hooks/useAuth";
 import { toast } from "react-toastify";
 import Swal from "sweetalert2";
 import {
@@ -29,6 +32,9 @@ import {
 } from "../components/AdminUI.jsx";
 
 export default function RequisitionsPage() {
+  const { admin } = useAuth();
+  const isSuperAdmin = admin?.role === "super_admin";
+
   const [requisitions, setRequisitions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
@@ -36,8 +42,25 @@ export default function RequisitionsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
 
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawTab = searchParams.get("tab") || "all";
+  const activeTab = ["all", "not_supplied", "supplied", "delivered"].includes(rawTab)
+    ? rawTab
+    : "all";
+
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
+  const [tabCounts, setTabCounts] = useState({
+    all: 0,
+    not_supplied: 0,
+    supplied: 0,
+    delivered: 0,
+  });
+  const [blinkingTabs, setBlinkingTabs] = useState({
+    not_supplied: false,
+    supplied: false,
+    delivered: false,
+  });
 
   // Challan Printable Modal
   const [selectedReq, setSelectedReq] = useState(null);
@@ -71,6 +94,7 @@ export default function RequisitionsPage() {
       const res = await adminApi.getRequisitions({
         page,
         limit,
+        tab: activeTab,
         status: statusFilter === "all" ? undefined : statusFilter,
         search: search.trim() || undefined,
       });
@@ -79,6 +103,9 @@ export default function RequisitionsPage() {
         setRequisitions(res.data.data || []);
         setTotalPages(res.data.pagination?.totalPages || 1);
         setTotalCount(res.data.pagination?.total || 0);
+        if (res.data.tabCounts) {
+          setTabCounts(res.data.tabCounts);
+        }
       }
     } catch (error) {
       toast.error(
@@ -88,11 +115,47 @@ export default function RequisitionsPage() {
       clearTimeout(safetyTimer);
       setLoading(false);
     }
-  }, [page, limit, statusFilter, search]);
+  }, [page, limit, activeTab, statusFilter, search]);
 
   useEffect(() => {
     fetchRequisitions();
-  }, [page, statusFilter]);
+  }, [page, activeTab, statusFilter]);
+
+  useEffect(() => {
+    const handleLiveNotif = (e) => {
+      const payload = e?.detail || {};
+      const notifType = payload?.type || payload?.notification?.type;
+      if (notifType !== "new_requisition") return;
+
+      fetchRequisitions();
+
+      const metaTab = payload?.metadata?.tab || payload?.notification?.metadata?.tab;
+      const linkStr = payload?.link || payload?.notification?.link || "";
+      let targetTab = metaTab;
+      if (!targetTab && linkStr.includes("tab=")) {
+        const match = linkStr.match(/tab=([a-z_]+)/i);
+        if (match) targetTab = match[1];
+      }
+      if (["not_supplied", "supplied", "delivered"].includes(targetTab) && activeTab !== targetTab) {
+        setBlinkingTabs((prev) => ({ ...prev, [targetTab]: true }));
+      }
+    };
+
+    window.addEventListener("adminLiveNotification", handleLiveNotif);
+    return () => window.removeEventListener("adminLiveNotification", handleLiveNotif);
+  }, [activeTab, fetchRequisitions]);
+
+  const handleTabChange = (tabKey) => {
+    setPage(1);
+    setBlinkingTabs((prev) => ({ ...prev, [tabKey]: false }));
+    const nextParams = new URLSearchParams(searchParams);
+    if (tabKey === "all") {
+      nextParams.delete("tab");
+    } else {
+      nextParams.set("tab", tabKey);
+    }
+    setSearchParams(nextParams);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -505,27 +568,114 @@ export default function RequisitionsPage() {
     }
   };
 
-  const handleUpdateChallanStatus = async (challanNumber, newStatus) => {
+  const isDeliveredLocked = (fulfillment) => {
+    if (!fulfillment || fulfillment.deliveryStatus !== "received") return false;
+    if (!fulfillment.receivedAt) return true;
+    return Date.now() - new Date(fulfillment.receivedAt).getTime() > 5 * 60 * 1000;
+  };
+
+  const promptSuperAdminPassword = async () => {
+    const result = await Swal.fire({
+      title: "Super Admin Confirmation",
+      text: "This delivery was completed more than 5 minutes ago. Enter your Super Admin account password to change its status.",
+      input: "password",
+      inputPlaceholder: "Enter your account password",
+      inputAttributes: {
+        autocapitalize: "off",
+        autocorrect: "off",
+      },
+      showCancelButton: true,
+      confirmButtonColor: "#059669",
+      cancelButtonColor: "#525252",
+      confirmButtonText: "Confirm & Update",
+      inputValidator: (value) => {
+        if (!value || !value.trim()) {
+          return "Account password is required";
+        }
+        return null;
+      },
+    });
+    return result.isConfirmed ? result.value : null;
+  };
+
+  const handleUpdateChallanStatus = async (
+    challanNumber,
+    newStatus,
+    fulfillmentObj = null
+  ) => {
     if (!challanNumber || !newStatus) return;
+
+    let password = undefined;
+    if (
+      fulfillmentObj &&
+      isDeliveredLocked(fulfillmentObj) &&
+      newStatus !== "received"
+    ) {
+      if (!isSuperAdmin) {
+        toast.error(
+          "Delivery status is locked after 5 minutes. Only Super Admin can modify it."
+        );
+        return;
+      }
+      password = await promptSuperAdminPassword();
+      if (!password) return;
+    }
+
     setUpdatingChallanStatus(true);
     try {
       const res = await adminApi.updateChallanDeliveryStatus(
         challanNumber,
-        newStatus
+        newStatus,
+        password
       );
       if (res.data?.success) {
         toast.success(
           res.data.message || `Challan status updated to ${newStatus}`
         );
+        const updatedFulfillment = res.data.fulfillment || {};
         setChallanDetailsData((prev) =>
-          prev ? { ...prev, deliveryStatus: newStatus } : prev
+          prev ? { ...prev, ...updatedFulfillment, deliveryStatus: newStatus } : prev
         );
         setSelectedFulfillment((prev) =>
-          prev ? { ...prev, deliveryStatus: newStatus } : prev
+          prev ? { ...prev, ...updatedFulfillment, deliveryStatus: newStatus } : prev
         );
         fetchRequisitions();
       }
     } catch (err) {
+      if (err.response?.data?.requirePassword && isSuperAdmin && !password) {
+        setUpdatingChallanStatus(false);
+        const retryPassword = await promptSuperAdminPassword();
+        if (retryPassword) {
+          setUpdatingChallanStatus(true);
+          try {
+            const retryRes = await adminApi.updateChallanDeliveryStatus(
+              challanNumber,
+              newStatus,
+              retryPassword
+            );
+            if (retryRes.data?.success) {
+              toast.success(
+                retryRes.data.message || `Challan status updated to ${newStatus}`
+              );
+              const updatedFulfillment = retryRes.data.fulfillment || {};
+              setChallanDetailsData((prev) =>
+                prev ? { ...prev, ...updatedFulfillment, deliveryStatus: newStatus } : prev
+              );
+              setSelectedFulfillment((prev) =>
+                prev ? { ...prev, ...updatedFulfillment, deliveryStatus: newStatus } : prev
+              );
+              fetchRequisitions();
+            }
+          } catch (retryErr) {
+            toast.error(
+              retryErr.response?.data?.message || "Failed to update challan status"
+            );
+          } finally {
+            setUpdatingChallanStatus(false);
+          }
+        }
+        return;
+      }
       toast.error(
         err.response?.data?.message || "Failed to update challan status"
       );
@@ -610,6 +760,50 @@ export default function RequisitionsPage() {
           </div>
         }
       />
+
+      {/* Requisition Status Tabs (URL-synced + Live Blinking Indicator) */}
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-b border-neutral-900/[0.08] dark:border-white/[0.08] pb-3">
+        {[
+          { key: "all", label: "All" },
+          { key: "not_supplied", label: "Not Supplied" },
+          { key: "supplied", label: "Supplied" },
+          { key: "delivered", label: "Delivered" },
+        ].map((tabItem) => {
+          const isActive = activeTab === tabItem.key;
+          const isBlinking = Boolean(blinkingTabs[tabItem.key]);
+          const countVal = tabCounts[tabItem.key] ?? 0;
+
+          return (
+            <button
+              key={tabItem.key}
+              type="button"
+              onClick={() => handleTabChange(tabItem.key)}
+              className={`relative h-9 px-3.5 rounded-[8px] text-[13px] font-medium inline-flex items-center gap-2 transition-colors duration-150 cursor-pointer ${
+                isActive
+                  ? "bg-[#059669] text-white shadow-sm"
+                  : "bg-white dark:bg-[#19191b] text-[#525252] dark:text-[#a1a1a6] border border-neutral-900/[0.08] dark:border-white/[0.08] hover:text-[#171717] dark:hover:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325]"
+              }`}
+            >
+              <span>{tabItem.label}</span>
+              <span
+                className={`px-1.5 py-0.5 rounded-full font-mono text-[11px] tabular-nums ${
+                  isActive
+                    ? "bg-white/20 text-white"
+                    : "bg-[#f4f4f5] dark:bg-[#232325] text-[#525252] dark:text-[#a1a1a6]"
+                }`}
+              >
+                {countVal}
+              </span>
+              {isBlinking && (
+                <span className="relative flex h-2.5 w-2.5" title="New update">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-85" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
 
       {/* Filter & Search Bar */}
       <div className="mb-4 flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
@@ -744,7 +938,7 @@ export default function RequisitionsPage() {
                               cls: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
                             },
                             confirmed: {
-                              label: "Confirmed",
+                              label: "Delivery Pending",
                               cls: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
                             },
                             rejected: {
@@ -756,7 +950,7 @@ export default function RequisitionsPage() {
                               cls: "bg-sky-500/10 text-sky-700 dark:text-sky-300",
                             },
                             received: {
-                              label: "Received",
+                              label: "Delivered / Success",
                               cls: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-300",
                             },
                             ready_for_pickup: {
@@ -785,16 +979,58 @@ export default function RequisitionsPage() {
                                   {badge.label}
                                 </span>
                               </button>
-                              {st === "confirmed" && (
-                                <button
-                                  type="button"
-                                  disabled={updatingChallanStatus}
-                                  onClick={() => handleUpdateChallanStatus(f.challanNumber, "dispatched")}
-                                  className="px-2 py-1 rounded-[6px] bg-[#059669] hover:opacity-90 text-white text-[10px] font-semibold transition-opacity"
-                                >
-                                  Dispatch
-                                </button>
-                              )}
+                              {["confirmed", "ready_for_pickup", "dispatched", "received"].includes(st) && (() => {
+                                const locked = isDeliveredLocked(f);
+                                const cannotEdit = locked && !isSuperAdmin;
+                                return (
+                                  <div className="inline-flex items-center gap-1.5">
+                                    <select
+                                      value={st === "ready_for_pickup" ? "confirmed" : st}
+                                      disabled={updatingChallanStatus || cannotEdit}
+                                      onChange={(e) =>
+                                        handleUpdateChallanStatus(
+                                          f.challanNumber,
+                                          e.target.value,
+                                          f
+                                        )
+                                      }
+                                      aria-label="Update delivery status"
+                                      title={
+                                        cannotEdit
+                                          ? "Locked 5 minutes after delivery (Super Admin only)"
+                                          : locked
+                                          ? "Super Admin password required to modify"
+                                          : "Change delivery status"
+                                      }
+                                      className={`h-8 min-w-[155px] px-2.5 py-1 leading-normal rounded-[6px] border border-neutral-900/[0.1] dark:border-white/[0.1] bg-white dark:bg-[#19191b] text-[12px] font-medium text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669] ${
+                                        cannotEdit
+                                          ? "opacity-60 cursor-not-allowed"
+                                          : "cursor-pointer"
+                                      }`}
+                                    >
+                                      <option value="confirmed">Delivery Pending</option>
+                                      <option value="dispatched">Dispatched</option>
+                                      <option value="received">Delivered / Success</option>
+                                    </select>
+                                    {locked && (
+                                      <span
+                                        className={`inline-flex items-center gap-1 text-[10.5px] font-medium ${
+                                          isSuperAdmin
+                                            ? "text-amber-600 dark:text-amber-400"
+                                            : "text-[#737373] dark:text-[#85858b]"
+                                        }`}
+                                        title={
+                                          isSuperAdmin
+                                            ? "Password required to change after 5 min"
+                                            : "Locked after 5 min (Super Admin only)"
+                                        }
+                                      >
+                                        <Lock className="w-3 h-3" strokeWidth={1.75} />
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })()}
                             </div>
                           );
                         })}
@@ -1190,19 +1426,24 @@ export default function RequisitionsPage() {
 
                     <select
                       value={currentStatus}
-                      disabled={updatingChallanStatus}
+                      disabled={
+                        updatingChallanStatus ||
+                        (isDeliveredLocked(challanDetailsData || selectedFulfillment) &&
+                          !isSuperAdmin)
+                      }
                       onChange={(e) =>
                         handleUpdateChallanStatus(
                           selectedFulfillment.challanNumber,
-                          e.target.value
+                          e.target.value,
+                          challanDetailsData || selectedFulfillment
                         )
                       }
-                      className="h-8 px-2.5 rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
+                      className="h-9 min-w-[180px] px-3 py-1 leading-normal rounded-[8px] bg-white dark:bg-[#19191b] border border-neutral-900/[0.08] dark:border-white/[0.08] text-[12px] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]"
                     >
                       <option value="pending_confirmation">
                         Awaiting Retailer Confirmation
                       </option>
-                      <option value="confirmed">Confirmed by Retailer</option>
+                      <option value="confirmed">Delivery Pending (Confirmed)</option>
                       <option value="ready_for_pickup">Ready for pickup</option>
                       <option
                         value="dispatched"
@@ -1213,7 +1454,15 @@ export default function RequisitionsPage() {
                       >
                         Dispatched
                       </option>
-                      <option value="received">Received</option>
+                      <option
+                        value="received"
+                        disabled={
+                          currentStatus === "pending_confirmation" ||
+                          currentStatus === "rejected"
+                        }
+                      >
+                        Delivered / Success
+                      </option>
                       <option value="rejected">Declined</option>
                     </select>
 

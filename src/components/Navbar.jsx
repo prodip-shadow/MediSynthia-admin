@@ -176,6 +176,9 @@ export default function AdminNavbar() {
         createdAt: payload?.createdAt || new Date().toISOString(),
       };
       setNotifications((prev) => [newNotif, ...prev].slice(0, 20));
+      window.dispatchEvent(
+        new CustomEvent("adminLiveNotification", { detail: payload })
+      );
     });
 
     socket.on("receiveDirectMessage", (message) => {
