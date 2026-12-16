@@ -741,6 +741,7 @@ const CreateProductForm = ({
     pregnancyLactation: "",
     storageConditions: "",
     productPrice: "",
+    sellingUnit: "Piece",
     discountPercentage: "",
     isAvailable: true,
     isCallForPrice: false,
@@ -834,6 +835,7 @@ const CreateProductForm = ({
           initialData.productPrice !== undefined
             ? initialData.productPrice
             : initialData.priceInfo?.effectivePrice || "",
+        sellingUnit: initialData.sellingUnit || "",
         discountPercentage:
           initialData.discountPercentage ||
           initialData.priceInfo?.discountPercentage ||
@@ -1068,6 +1070,45 @@ const CreateProductForm = ({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <FormField label="Product type" className="sm:col-span-2">
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  handleChange("isMedicine", true);
+                  if (!formData.sellingUnit || formData.sellingUnit === "Piece") {
+                    handleChange("sellingUnit", "Strip");
+                  }
+                }}
+                className={`px-3 py-2.5 rounded-[8px] border text-left transition-all duration-150 ${
+                  formData.isMedicine
+                    ? "border-[#059669] bg-[#059669]/[0.08] text-[#059669] dark:text-[#34d399]"
+                    : "border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#525252] dark:text-[#a1a1a6]"
+                }`}
+              >
+                <span className="text-[13px] font-semibold block">Medicine</span>
+                <span className="text-[11px] opacity-80">Tablets, syrups, capsules, injections</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleChange("isMedicine", false);
+                  if (!formData.sellingUnit || formData.sellingUnit === "Strip") {
+                    handleChange("sellingUnit", "Piece");
+                  }
+                }}
+                className={`px-3 py-2.5 rounded-[8px] border text-left transition-all duration-150 ${
+                  !formData.isMedicine
+                    ? "border-[#059669] bg-[#059669]/[0.08] text-[#059669] dark:text-[#34d399]"
+                    : "border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] text-[#525252] dark:text-[#a1a1a6]"
+                }`}
+              >
+                <span className="text-[13px] font-semibold block">Medical Equipment / General</span>
+                <span className="text-[11px] opacity-80">Wheelchairs, tissue, devices, surgical kits</span>
+              </button>
+            </div>
+          </FormField>
+
           <FormField label="Product name" required className="sm:col-span-2">
             <Input
               placeholder="Enter product name"
@@ -1091,20 +1132,22 @@ const CreateProductForm = ({
             />
           </FormField>
 
-          <FormField label="Generic name">
-            <Autocomplete
-              value={formData.productGenericName}
-              onChange={(val) => {
-                handleChange("productGenericName", val);
-                handleChange("productGeneric", val);
-              }}
-              onSelect={(id, name) => {
-                handleChange("productGeneric", id);
-                handleChange("productGenericName", name);
-              }}
-              placeholder="Type to search generics..."
-            />
-          </FormField>
+          {formData.isMedicine && (
+            <FormField label="Generic name">
+              <Autocomplete
+                value={formData.productGenericName}
+                onChange={(val) => {
+                  handleChange("productGenericName", val);
+                  handleChange("productGeneric", val);
+                }}
+                onSelect={(id, name) => {
+                  handleChange("productGeneric", id);
+                  handleChange("productGenericName", name);
+                }}
+                placeholder="Type to search generics..."
+              />
+            </FormField>
+          )}
 
           <FormField label="Category">
             <SearchableSelect
@@ -1186,6 +1229,39 @@ const CreateProductForm = ({
             )}
           </FormField>
 
+          <FormField
+            label="Selling Unit (Price per ...)"
+            hint="What 1 quantity represents (e.g. Piece, Strip, Box)"
+          >
+            <Input
+              list="selling-unit-options"
+              placeholder="e.g. Piece, Strip, Box, Pack..."
+              value={formData.sellingUnit}
+              onChange={(e) => handleChange("sellingUnit", e.target.value)}
+            />
+            <datalist id="selling-unit-options">
+              {["Piece", "Strip", "Box", "Pack", "Bottle", "Tube", "Sachet", "Set", "Pair", "Roll", "Jar", "Vial"].map((u) => (
+                <option key={u} value={u} />
+              ))}
+            </datalist>
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {["Piece", "Strip", "Box", "Pack", "Bottle", "Tube", "Set"].map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  onClick={() => handleChange("sellingUnit", u)}
+                  className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors ${
+                    formData.sellingUnit === u
+                      ? "bg-[#059669] text-white border-[#059669]"
+                      : "bg-white dark:bg-[#19191b] text-[#525252] dark:text-[#a1a1a6] border-neutral-900/[0.08] dark:border-white/[0.08] hover:border-[#059669]/50"
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          </FormField>
+
           <FormField label="Discount (%)">
             <Input
               type="number"
@@ -1219,17 +1295,19 @@ const CreateProductForm = ({
             />
           </FormField>
 
-          <FormField label="Strip Price (৳)" hint="Single strip price">
-            <Input
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="e.g. 30.00"
-              value={formData.stripPrice}
-              onChange={(e) => handleChange("stripPrice", e.target.value)}
-              className="font-mono tabular-nums"
-            />
-          </FormField>
+          {formData.isMedicine && (
+            <FormField label="Strip Price (৳)" hint="Single strip price">
+              <Input
+                type="number"
+                step="0.01"
+                min="0"
+                placeholder="e.g. 30.00"
+                value={formData.stripPrice}
+                onChange={(e) => handleChange("stripPrice", e.target.value)}
+                className="font-mono tabular-nums"
+              />
+            </FormField>
+          )}
 
           <FormField label="Pack / Box Price Info" hint="e.g. 11 x 12: ৳ 330.00">
             <Input
@@ -1274,62 +1352,57 @@ const CreateProductForm = ({
         </div>
       </div>
 
-      {/* 4. Medical Specifications */}
+      {/* 4. Product / Medical Specifications */}
       <div className="p-4 sm:p-5 rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2.5 border-b border-neutral-900/[0.06] dark:border-white/[0.06]">
           <div>
             <h3 className="text-[13.5px] font-semibold text-[#171717] dark:text-[#ededed]">
-              Medical specifications
+              {formData.isMedicine ? "Medical specifications" : "Product specifications"}
             </h3>
             <p className="text-[11.5px] text-[#737373] dark:text-[#85858b]">
-              Strength, dosage, pack size, manufacturer, and prescription status
+              {formData.isMedicine
+                ? "Strength, dosage, pack size, manufacturer, and prescription status"
+                : "Pack size and manufacturer / brand details (leave blank if not applicable)"}
             </p>
           </div>
-          <label className="inline-flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] self-start">
-            <input
-              type="checkbox"
-              checked={!!formData.isMedicine}
-              onChange={(e) => handleChange("isMedicine", e.target.checked)}
-              className="w-4 h-4 accent-[#059669] rounded"
-            />
-            <span className="text-[12px] font-medium text-[#171717] dark:text-[#ededed]">
-              Is medicine
-            </span>
-          </label>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <FormField label="Strength">
-            <Input
-              placeholder="e.g. 500mg"
-              value={formData.strength}
-              onChange={(e) => handleChange("strength", e.target.value)}
-            />
-          </FormField>
-          <FormField label="Dose">
-            <Input
-              placeholder="e.g. 1+0+1"
-              value={formData.dose}
-              onChange={(e) => handleChange("dose", e.target.value)}
-            />
-          </FormField>
-          <FormField label="Dosage form">
-            <Input
-              placeholder="e.g. Tablet, Syrup, Kit"
-              value={formData.dosageForm}
-              onChange={(e) => handleChange("dosageForm", e.target.value)}
-            />
-          </FormField>
+          {formData.isMedicine && (
+            <>
+              <FormField label="Strength">
+                <Input
+                  placeholder="e.g. 500mg"
+                  value={formData.strength}
+                  onChange={(e) => handleChange("strength", e.target.value)}
+                />
+              </FormField>
+              <FormField label="Dose">
+                <Input
+                  placeholder="e.g. 1+0+1"
+                  value={formData.dose}
+                  onChange={(e) => handleChange("dose", e.target.value)}
+                />
+              </FormField>
+              <FormField label="Dosage form">
+                <Input
+                  placeholder="e.g. Tablet, Syrup, Kit"
+                  value={formData.dosageForm}
+                  onChange={(e) => handleChange("dosageForm", e.target.value)}
+                />
+              </FormField>
+            </>
+          )}
           <FormField label="Pack size">
             <Input
-              placeholder="e.g. 10x10 Strip, 100ml"
+              placeholder={formData.isMedicine ? "e.g. 10x10 Strip, 100ml" : "e.g. 1 Piece, 100 Sheets / Box"}
               value={formData.packSize}
               onChange={(e) => handleChange("packSize", e.target.value)}
             />
           </FormField>
-          <FormField label="Manufacturer / brand" className="sm:col-span-2">
+          <FormField label="Manufacturer / brand" className={formData.isMedicine ? "sm:col-span-2" : ""}>
             <Input
-              placeholder="e.g. Square, Incepta"
+              placeholder={formData.isMedicine ? "e.g. Square, Incepta" : "e.g. Bashundhara, Omron, Karma"}
               value={formData.manufacturer}
               onChange={(e) => handleChange("manufacturer", e.target.value)}
             />
@@ -1384,7 +1457,8 @@ const CreateProductForm = ({
         </FormField>
       </div>
 
-      {/* Section 4: Clinical & Medical Details (Optional) */}
+      {/* Section 4: Clinical & Medical Details (Optional - Medicine only) */}
+      {formData.isMedicine && (
       <div className="rounded-[12px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] p-4 sm:p-5 space-y-4">
         <div className="border-b border-neutral-900/[0.06] dark:border-white/[0.06] pb-3">
           <h3 className="text-[14px] font-semibold text-[#171717] dark:text-[#ededed]">
@@ -1477,6 +1551,7 @@ const CreateProductForm = ({
           </FormField>
         </div>
       </div>
+      )}
 
       {/* Form Actions */}
       <div className="flex justify-end gap-3 pt-4 border-t border-neutral-900/[0.08] dark:border-white/[0.08]">
