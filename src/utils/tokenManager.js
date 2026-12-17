@@ -15,19 +15,11 @@ export const setupTokenRefresh = (refreshFunction) => {
     clearTimeout(refreshTimeout);
   }
 
-  const refreshToken = localStorage.getItem('refreshToken');
-  
-  if (!refreshToken) {
-    return;
-  }
-
   // Schedule token refresh 9 minutes after login (1 minute before expiration)
   refreshTimeout = setTimeout(async () => {
     try {
       await refreshFunction();
-      if (localStorage.getItem('refreshToken')) {
-        setupTokenRefresh(refreshFunction);
-      }
+      setupTokenRefresh(refreshFunction);
     } catch {
       clearTokenRefresh();
     }
@@ -41,33 +33,6 @@ export const clearTokenRefresh = () => {
   }
 };
 
-export const isTokenExpiringSoon = () => {
-  const token = localStorage.getItem('accessToken');
-  if (!token) return true;
+export const isTokenExpiringSoon = () => false;
 
-  try {
-    // Decode JWT to get expiration time
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    const expirationTime = payload.exp * 1000; // Convert to milliseconds
-    const timeUntilExpiry = expirationTime - Date.now();
-    
-    // Return true if less than 2 minutes remaining
-    return timeUntilExpiry < 2 * 60 * 1000;
-  } catch (error) {
-    if (import.meta.env.DEV) console.warn('Error decoding token:', error);
-    return true;
-  }
-};
-
-export const getTokenExpiryTime = () => {
-  const token = localStorage.getItem('accessToken');
-  if (!token) return null;
-
-  try {
-    const payload = JSON.parse(atob(token.split('.')[1]));
-    return new Date(payload.exp * 1000);
-  } catch (error) {
-    if (import.meta.env.DEV) console.warn('Error decoding token:', error);
-    return null;
-  }
-};
+export const getTokenExpiryTime = () => null;

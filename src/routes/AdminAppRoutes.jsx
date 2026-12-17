@@ -42,8 +42,7 @@ import OTPRouteGuard from "../components/OTPRouteGuard.jsx";
 
 const PrivateRoute = ({ children, allowedRoles }) => {
   const { isAuthenticated, isVerified, admin } = useAuth();
-  const token = localStorage.getItem("accessToken");
-  if (!isAuthenticated || !token || !isVerified)
+  if (!isAuthenticated || !isVerified)
     return <Navigate to="/login" replace />;
   if (allowedRoles && !allowedRoles.includes(admin?.role))
     return <Navigate to="/dashboard" replace />;
@@ -52,8 +51,7 @@ const PrivateRoute = ({ children, allowedRoles }) => {
 
 const AppRoutes = () => {
   const { isAuthenticated, isInitialized } = useAuth();
-  const token = localStorage.getItem("accessToken");
-  const isAuth = isAuthenticated && token;
+  const isAuth = isAuthenticated;
 
   if (!isInitialized) {
     return null; // or a loading spinner if preferred

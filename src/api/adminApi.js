@@ -10,20 +10,10 @@ export const API_URL = API_BASE_URL;
 export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 12000,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-});
-
-// Attach access token automatically from localStorage
-apiClient.interceptors.request.use((config) => {
-  if (!config.headers.Authorization) {
-    const token = localStorage.getItem("accessToken");
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-  }
-  return config;
 });
 
 // Clear all admin auth keys from localStorage
@@ -65,30 +55,15 @@ apiClient.interceptors.response.use(
 
       try {
         if (!refreshPromise) {
-          const refreshToken = localStorage.getItem("refreshToken");
-          if (!refreshToken) {
-            clearAuthStorage();
-            redirectToLogin();
-            return Promise.reject(error);
-          }
-
           refreshPromise = axios
             .post(
               `${API_BASE_URL}/admin/refresh-token`,
-              { refreshToken },
-              { timeout: 12000 },
+              {},
+              { withCredentials: true, timeout: 12000 },
             )
             .then((response) => {
-              if (response.data?.success && response.data?.accessToken) {
-                const newAccessToken = response.data.accessToken;
-                localStorage.setItem("accessToken", newAccessToken);
-                if (response.data.refreshToken) {
-                  localStorage.setItem(
-                    "refreshToken",
-                    response.data.refreshToken,
-                  );
-                }
-                return newAccessToken;
+              if (response.data?.success) {
+                return true;
               }
               throw new Error("Refresh token rejected");
             })
@@ -97,8 +72,7 @@ apiClient.interceptors.response.use(
             });
         }
 
-        const newAccessToken = await refreshPromise;
-        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        await refreshPromise;
         return apiClient(originalRequest);
       } catch (refreshError) {
         clearAuthStorage();
@@ -118,19 +92,14 @@ export const adminApi = {
   verifyEmail: () => apiClient.post("/admin/verify"),
   login: (data) => apiClient.post("/admin/login", data),
   verifyOtp: (email, data) => apiClient.post(`/admin/verify/${email}`, data),
-  logout: () =>
-    apiClient.post("/admin/logout", {
-      refreshToken: localStorage.getItem("refreshToken") || undefined,
-    }),
+  logout: () => apiClient.post("/admin/logout", {}),
   resendEmail: (email) =>
     apiClient.post(`/admin/resend-email/${encodeURIComponent(email)}`),
   refreshAdminToken: () =>
     axios.post(
       `${API_BASE_URL}/admin/refresh-token`,
-      {
-        refreshToken: localStorage.getItem("refreshToken"),
-      },
-      { timeout: 12000 },
+      {},
+      { withCredentials: true, timeout: 12000 },
     ),
 
   // Password Reset

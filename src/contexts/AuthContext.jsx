@@ -12,14 +12,8 @@ export const AuthProvider = ({ children }) => {
   const performTokenRefresh = useCallback(async () => {
     try {
       const res = await adminApi.refreshAdminToken();
-      if (res.data?.success && res.data?.accessToken) {
-        const newAccessToken = res.data.accessToken;
-        localStorage.setItem('accessToken', newAccessToken);
-        if (res.data.refreshToken) {
-          localStorage.setItem('refreshToken', res.data.refreshToken);
-        }
-        setAdmin((prev) => (prev ? { ...prev, accessToken: newAccessToken } : prev));
-        return newAccessToken;
+      if (res.data?.success) {
+        return true;
       }
       throw new Error('Token refresh failed');
     } catch (err) {
@@ -48,12 +42,11 @@ export const AuthProvider = ({ children }) => {
 
     const initializeAuth = async () => {
       try {
-        const token = localStorage.getItem('accessToken');
         const email = localStorage.getItem('email');
         const verified = localStorage.getItem('isVerified');
 
-        if (token && email && verified === 'true') {
-          // Verify token and authoritative role from backend before marking verified or rendering routes
+        if (email && verified === 'true') {
+          // Verify httpOnly cookie session and authoritative role from backend before marking verified or rendering routes
           try {
             const response = await adminApi.getAdminById(email);
             if (!isMounted) return;
@@ -66,7 +59,7 @@ export const AuthProvider = ({ children }) => {
               if (fetchedAdmin.username) {
                 localStorage.setItem('adminName', fetchedAdmin.username);
               }
-              setAdmin({ accessToken: token, email, ...fetchedAdmin });
+              setAdmin({ email, ...fetchedAdmin });
               setIsVerified(true);
               setupTokenRefresh(performTokenRefresh);
             } else {
@@ -108,13 +101,14 @@ export const AuthProvider = ({ children }) => {
   }, [performTokenRefresh]);
 
   const login = (adminData) => {
-    if (adminData?.accessToken) localStorage.setItem('accessToken', adminData.accessToken);
-    if (adminData?.refreshToken) localStorage.setItem('refreshToken', adminData.refreshToken);
-    if (adminData?.email) localStorage.setItem('email', adminData.email);
-    if (adminData?.role) localStorage.setItem('role', adminData.role);
-    if (adminData?.username) localStorage.setItem('adminName', adminData.username);
+    const safeAdminData = { ...adminData };
+    delete safeAdminData.accessToken;
+    delete safeAdminData.refreshToken;
+    if (safeAdminData?.email) localStorage.setItem('email', safeAdminData.email);
+    if (safeAdminData?.role) localStorage.setItem('role', safeAdminData.role);
+    if (safeAdminData?.username) localStorage.setItem('adminName', safeAdminData.username);
     localStorage.setItem('isVerified', 'true');
-    setAdmin({ ...adminData });
+    setAdmin(safeAdminData);
     setIsVerified(true);
 
     setupTokenRefresh(performTokenRefresh);
@@ -122,9 +116,9 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     try {
-      const token = localStorage.getItem('accessToken');
+      const hasSession = Boolean(admin || localStorage.getItem('email'));
       clearTokenRefresh();
-      if (token) {
+      if (hasSession) {
         await adminApi.logout();
       }
     } catch (err) {

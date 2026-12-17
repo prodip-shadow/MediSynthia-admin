@@ -75,20 +75,20 @@ export default function AdminAuth() {
     try {
       const res = await adminApi.login(loginData);
       toast.success(res.data.message);
-      const accessToken =
-        res.data.accessToken || res.data.token || res.data.data?.accessToken;
-      const refreshToken =
-        res.data.refreshToken || res.data.data?.refreshToken;
       const adminPayload =
         res.data.admin || res.data.data?.admin || res.data.data || {};
       const role = res.data.role || adminPayload.role;
       const username = res.data.username || adminPayload.username;
-      if (accessToken) {
-        localStorage.setItem("accessToken", accessToken);
-        if (refreshToken) localStorage.setItem("refreshToken", refreshToken);
+      const hasDirectSession = Boolean(
+        res.data.accessToken ||
+          res.data.token ||
+          res.data.data?.accessToken ||
+          res.data.admin ||
+          res.data.data?.admin ||
+          (res.data.success && res.data.requiresOtp === false)
+      );
+      if (hasDirectSession) {
         login({
-          accessToken,
-          refreshToken,
           email: adminPayload.email || loginData.email,
           ...(role ? { role } : {}),
           ...(username ? { username } : {}),

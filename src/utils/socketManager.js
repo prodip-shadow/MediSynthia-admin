@@ -2,22 +2,16 @@ import { io } from "socket.io-client";
 import { API_URL } from "../api/adminApi";
 
 let sharedSocket = null;
-let activeToken = null;
 let activeConsumers = 0;
 
 /**
  * Returns a shared Socket.IO client instance for the authenticated admin session,
  * preventing duplicate connections between Navbar and Messenger.
  */
-export const acquireAdminSocket = (token) => {
-  if (sharedSocket && activeToken !== token) {
-    sharedSocket.disconnect();
-    sharedSocket = null;
-  }
-
+export const acquireAdminSocket = () => {
   if (!sharedSocket) {
-    activeToken = token;
     sharedSocket = io(API_URL, {
+      withCredentials: true,
       transports: ["polling", "websocket"],
       reconnection: true,
       reconnectionAttempts: 5,
@@ -25,7 +19,6 @@ export const acquireAdminSocket = (token) => {
       reconnectionDelayMax: 5000,
       timeout: 20000,
       autoConnect: true,
-      auth: { token },
     });
   }
 
@@ -41,6 +34,5 @@ export const releaseAdminSocket = () => {
   if (activeConsumers === 0 && sharedSocket) {
     sharedSocket.disconnect();
     sharedSocket = null;
-    activeToken = null;
   }
 };

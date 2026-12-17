@@ -23,6 +23,7 @@ import {
 } from "../utils/socketManager";
 import { PageContainer, PageHeader, StatusDot } from "../components/AdminUI";
 import { useAuthenticatedFileUrl } from "../utils/authenticatedFile";
+import { useAuth } from "../hooks/useAuth";
 
 const getInitials = (name) => {
   if (!name) return "?";
@@ -506,33 +507,13 @@ const Messenger = () => {
     selectedUserRef.current = selectedUser;
   }, [selectedUser]);
 
-  // Extract admin ID from token
+  const { admin } = useAuth();
+
+  // Extract admin ID from authenticated admin context
   useEffect(() => {
-    const token = localStorage.getItem("accessToken");
-    if (token) {
-      try {
-        const parts = token.split(".");
-        if (parts.length === 3) {
-          const payload = JSON.parse(atob(parts[1]));
-          const id = payload.id || payload._id || payload.userId;
-          if (id) {
-            setAdminId(id);
-          } else {
-            console.warn(
-              '[Admin Messenger] No ID found in token, using "admin"'
-            );
-            setAdminId("admin");
-          }
-        }
-      } catch (err) {
-        console.error("Error extracting admin ID:", err);
-        setAdminId("admin");
-      }
-    } else {
-      console.warn("[Admin Messenger] No token found");
-      setAdminId("admin");
-    }
-  }, []);
+    const id = admin?._id || admin?.id;
+    setAdminId(id || "admin");
+  }, [admin]);
 
   const loadUsers = async () => {
     setLoading(true);
@@ -578,7 +559,7 @@ const Messenger = () => {
   useEffect(() => {
     if (!adminId) return;
 
-    const newSocket = acquireAdminSocket(localStorage.getItem("accessToken"));
+    const newSocket = acquireAdminSocket();
 
     const handleConnect = () => {
       setIsConnected(true);

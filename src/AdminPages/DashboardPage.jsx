@@ -97,12 +97,6 @@ const Dashboard = () => {
   const navigate = useNavigate();
 
   const loadDashboardData = useCallback(() => {
-    const token = localStorage.getItem("accessToken");
-    if (!token) {
-      setLoading(false);
-      return undefined;
-    }
-
     setLoading(true);
     setFailedMetrics([]);
     const failures = [];

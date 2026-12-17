@@ -608,18 +608,18 @@ function OrderDetailsPage() {
         syncing={loading}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {(deliveryOtp || deliveryVerificationCode) && (
+            {(order.deliveryOtpRequired || deliveryOtp || deliveryVerificationCode) && (
               <span className="h-9 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] font-mono text-[12px] text-[#171717] dark:text-[#ededed] inline-flex items-center gap-1.5">
                 <KeyRound
                   className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
                   strokeWidth={1.5}
                 />
-                <span>OTP: {deliveryOtp || deliveryVerificationCode}</span>
+                <span>Customer OTP Required</span>
               </span>
             )}
 
             {order.orderStatus !== "Delivered" &&
-              (deliveryOtp || deliveryVerificationCode) && (
+              (order.deliveryOtpRequired || deliveryOtp || deliveryVerificationCode) && (
                 <button
                   type="button"
                   onClick={handleConfirmDeliveryWithOtp}
@@ -1396,7 +1396,11 @@ function OrderDetailsPage() {
                   Delivery OTP
                 </span>
                 <span className="font-mono font-medium text-[#171717] dark:text-[#ededed]">
-                  {order.deliveryOtp || "Enabled"}
+                  {order.deliveryOtpRequired ||
+                  order.deliveryOtp ||
+                  order.deliveryVerificationCode
+                    ? "Enabled (Customer Only)"
+                    : "Enabled"}
                 </span>
               </div>
             </div>

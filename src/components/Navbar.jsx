@@ -129,21 +129,9 @@ export default function AdminNavbar() {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const token = localStorage.getItem("accessToken");
-    let parsedAdminId = admin?._id || admin?.id || "";
-    if (!parsedAdminId && token) {
-      try {
-        const parts = token.split(".");
-        if (parts.length === 3) {
-          const payload = JSON.parse(atob(parts[1]));
-          parsedAdminId = payload.id || payload._id || payload.userId || "";
-        }
-      } catch {
-        // ignore malformed token
-      }
-    }
+    const parsedAdminId = admin?._id || admin?.id || "";
 
-    const socket = acquireAdminSocket(token);
+    const socket = acquireAdminSocket();
 
     const handleConnect = () => {
       if (parsedAdminId) {

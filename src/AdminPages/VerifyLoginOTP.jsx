@@ -81,24 +81,12 @@ const VerifyLoginOTP = () => {
         return toast.error(res.data?.message || "Verification failed");
       }
 
-      const at = res.data.accessToken || res.data.data?.accessToken;
-      const rt = res.data.refreshToken || res.data.data?.refreshToken;
       const adminData = res.data.admin || res.data.data?.admin || {};
 
       if (adminData.role) localStorage.setItem("role", adminData.role);
       if (adminData.username) localStorage.setItem("adminName", adminData.username);
 
-      if (!at) {
-        toast.error(
-          res.data?.message ||
-            "Verification succeeded, but no access token was returned. Please log in again."
-        );
-        return;
-      }
-
-      localStorage.setItem("accessToken", at);
-      if (rt) localStorage.setItem("refreshToken", rt);
-      login({ accessToken: at, refreshToken: rt, email, ...adminData });
+      login({ email, ...adminData });
       toast.success(res.data.message || "OTP verified successfully");
       sessionStorage.removeItem("otp_sent_login");
       setTimeout(() => navigate("/dashboard"), 500);
