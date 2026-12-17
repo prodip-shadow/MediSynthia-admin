@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Eye, EyeOff, LogIn, UserPlus, KeyRound, ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useTheme } from "../contexts/ThemeContext.jsx";
+import { useTheme } from "../hooks/useTheme.js";
 import { useAuth } from "../hooks/useAuth.js";
 import { adminApi } from "../api/adminApi.js";
 import toast from "react-hot-toast";
@@ -79,10 +79,20 @@ export default function AdminAuth() {
         res.data.accessToken || res.data.token || res.data.data?.accessToken;
       const refreshToken =
         res.data.refreshToken || res.data.data?.refreshToken;
+      const adminPayload =
+        res.data.admin || res.data.data?.admin || res.data.data || {};
+      const role = res.data.role || adminPayload.role;
+      const username = res.data.username || adminPayload.username;
       if (accessToken) {
         localStorage.setItem("accessToken", accessToken);
         if (refreshToken) localStorage.setItem("refreshToken", refreshToken);
-        login({ accessToken, refreshToken, email: loginData.email });
+        login({
+          accessToken,
+          refreshToken,
+          email: adminPayload.email || loginData.email,
+          ...(role ? { role } : {}),
+          ...(username ? { username } : {}),
+        });
         setTimeout(() => {
           setLoginData({ email: "", password: "" });
           navigate("/dashboard");

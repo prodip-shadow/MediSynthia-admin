@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { KeyRound, Lock } from "lucide-react";
 import { adminApi } from "../api/adminApi";
 import toast from "react-hot-toast";
 import { useNavigate } from "react-router-dom";
-import { useAuth } from "../hooks/useAuth.js";
 
 const PassResetOTP = () => {
   const [otp, setOtp] = useState(new Array(6).fill(""));
@@ -11,12 +10,12 @@ const PassResetOTP = () => {
   const [timeLeft, setTimeLeft] = useState(180);
   const [isExpired, setIsExpired] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  const [resetToken, setResetToken] = useState("");
 
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
   const navigate = useNavigate();
-  useAuth();
   const inputsRef = useRef([]);
 
   // Protect route: Check if OTP was actually sent
@@ -65,12 +64,7 @@ const PassResetOTP = () => {
     }
   };
 
-  // Auto-submit OTP
-  useEffect(() => {
-    if (!otpVerified && otp.every((d) => d !== "")) handleSubmitOTP();
-  }, [otp]);
-
-  const handleSubmitOTP = async () => {
+  const handleSubmitOTP = useCallback(async () => {
     if (isExpired) return toast.error("OTP expired. Please resend.");
 
     const otpValue = otp.join("");
@@ -79,10 +73,15 @@ const PassResetOTP = () => {
 
     setLoading(true);
     try {
-      const res = await adminApi.verifyOtp(email, { otp: otpValue });
+      const res = await adminApi.verifyForgetOtp(email, { otp: otpValue });
 
       if (!res.data?.success) {
         return toast.error(res.data?.message || "Invalid OTP");
+      }
+
+      if (res.data?.resetToken) {
+        setResetToken(res.data.resetToken);
+        sessionStorage.setItem("reset_token", res.data.resetToken);
       }
 
       toast.success("OTP verified successfully");
@@ -92,7 +91,12 @@ const PassResetOTP = () => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [isExpired, otp]);
+
+  // Auto-submit OTP
+  useEffect(() => {
+    if (!otpVerified && otp.every((d) => d !== "")) handleSubmitOTP();
+  }, [otp, otpVerified, handleSubmitOTP]);
 
   const handlePasswordSubmit = async () => {
     if (!newPassword || !confirmPassword) {
@@ -110,20 +114,25 @@ const PassResetOTP = () => {
     try {
       setLoading(true);
       const email = localStorage.getItem("reset-email");
+      const token = resetToken || sessionStorage.getItem("reset_token");
       const data = {
         password: newPassword,
         confirmPassword: confirmPassword,
+        resetToken: token,
       };
       const res = await adminApi.changePassword(email, data);
 
       if (res.data?.success) {
         localStorage.removeItem("reset-email");
         sessionStorage.removeItem("otp_sent_reset");
+        sessionStorage.removeItem("reset_token");
         toast.success("Password reset successful");
         setTimeout(() => navigate("/login"), 1000);
       } else {
         toast.error(res.data?.message || "Failed to reset password");
       }
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Failed to reset password");
     } finally {
       setLoading(false);
     }

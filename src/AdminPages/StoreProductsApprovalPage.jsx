@@ -14,8 +14,9 @@ import {
   FileBadge,
 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
+import { escapeHtml } from "../utils/html";
 import {
   PageContainer,
   PageHeader,
@@ -32,8 +33,14 @@ const STATUS_TABS = [
   { key: "all", label: "All" },
 ];
 
+const FALLBACK_PRODUCT_IMAGE =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" rx="8" fill="#f4f4f5"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#737373" font-family="sans-serif" font-size="14" font-weight="600">Med</text></svg>'
+  );
+
 const resolveImageUrl = (url) => {
-  if (!url) return "https://placehold.co/80x80?text=Med";
+  if (!url) return FALLBACK_PRODUCT_IMAGE;
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
   return `${BACKEND_URL}${url.startsWith("/") ? "" : "/"}${url}`;
 };
@@ -206,7 +213,7 @@ export default function StoreProductsApprovalPage() {
   const handleApproveOne = async (product) => {
     const result = await Swal.fire({
       title: "Approve Store Product",
-      html: `Approve <b>${product.productName || "this product"}</b> from <b>${product.storeOwner?.storeName || "Retailer Store"}</b>?`,
+      html: `Approve <b>${escapeHtml(product.productName || "this product")}</b> from <b>${escapeHtml(product.storeOwner?.storeName || "Retailer Store")}</b>?`,
       icon: "question",
       showCancelButton: true,
       confirmButtonColor: "#059669",
@@ -237,7 +244,7 @@ export default function StoreProductsApprovalPage() {
   const handleRejectOne = async (product) => {
     const result = await Swal.fire({
       title: "Reject Store Product",
-      html: `Reject <b>${product.productName || "this product"}</b> from <b>${product.storeOwner?.storeName || "Retailer Store"}</b>?`,
+      html: `Reject <b>${escapeHtml(product.productName || "this product")}</b> from <b>${escapeHtml(product.storeOwner?.storeName || "Retailer Store")}</b>?`,
       input: "textarea",
       inputLabel: "Reason (optional)",
       inputPlaceholder: "Enter reason for rejection...",
@@ -272,11 +279,11 @@ export default function StoreProductsApprovalPage() {
   const getStatusBadge = (status) => {
     switch (status) {
       case "approved":
-        return <StatusDot variant="success" label="Approved" />;
+        return <StatusDot tone="success" label="Approved" />;
       case "rejected":
-        return <StatusDot variant="danger" label="Rejected" />;
+        return <StatusDot tone="danger" label="Rejected" />;
       default:
-        return <StatusDot variant="warning" label="Pending" />;
+        return <StatusDot tone="warning" label="Pending" />;
     }
   };
 
@@ -284,7 +291,7 @@ export default function StoreProductsApprovalPage() {
     <PageContainer>
       <PageHeader
         title="Retailer Store Products"
-        description="Review and approve medicines submitted by verified retailer stores before they go live on the storefront."
+        subtitle="Review and approve medicines submitted by verified retailer stores before they go live on the storefront."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {counts.pending > 0 && (

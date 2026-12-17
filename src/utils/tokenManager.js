@@ -22,11 +22,15 @@ export const setupTokenRefresh = (refreshFunction) => {
   }
 
   // Schedule token refresh 9 minutes after login (1 minute before expiration)
-  refreshTimeout = setTimeout(() => {
-    refreshFunction();
-    
-    // Re-setup for next refresh
-    setupTokenRefresh(refreshFunction);
+  refreshTimeout = setTimeout(async () => {
+    try {
+      await refreshFunction();
+      if (localStorage.getItem('refreshToken')) {
+        setupTokenRefresh(refreshFunction);
+      }
+    } catch {
+      clearTokenRefresh();
+    }
   }, TOKEN_EXPIRY_TIME - REFRESH_BEFORE_TIME);
 };
 
@@ -50,7 +54,7 @@ export const isTokenExpiringSoon = () => {
     // Return true if less than 2 minutes remaining
     return timeUntilExpiry < 2 * 60 * 1000;
   } catch (error) {
-    console.warn('Error decoding token:', error);
+    if (import.meta.env.DEV) console.warn('Error decoding token:', error);
     return true;
   }
 };
@@ -63,7 +67,7 @@ export const getTokenExpiryTime = () => {
     const payload = JSON.parse(atob(token.split('.')[1]));
     return new Date(payload.exp * 1000);
   } catch (error) {
-    console.warn('Error decoding token:', error);
+    if (import.meta.env.DEV) console.warn('Error decoding token:', error);
     return null;
   }
 };

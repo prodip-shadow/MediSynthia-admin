@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Mail, ArrowLeft, Loader2, KeyRound } from "lucide-react";
 import { adminApi } from "../api/adminApi";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 
 export default function ForgetPasswordPage() {
   const [email, setEmail] = useState("");

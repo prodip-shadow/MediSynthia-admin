@@ -710,7 +710,6 @@ const CreateProductForm = ({
   onCancel,
   isEditing = false,
   submitLabel = isEditing ? "Update product" : "Add product",
-  colorScheme = "emerald",
 }) => {
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState([]);
@@ -1584,4 +1583,3 @@ const CreateProductForm = ({
 };
 
 export default CreateProductForm;
-export { parseDescription };

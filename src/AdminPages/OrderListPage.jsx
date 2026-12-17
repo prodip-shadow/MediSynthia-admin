@@ -46,6 +46,7 @@ function OrderListPage() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalOrders, setTotalOrders] = useState(0);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [userMap, setUserMap] = useState({});
   const [showCreateDrawer, setShowCreateDrawer] = useState(false);
@@ -72,14 +73,23 @@ function OrderListPage() {
         ordersResult.status === "fulfilled" &&
         ordersResult.value?.data?.success
       ) {
-        setOrders(ordersResult.value.data.orders || []);
+        const fetchedOrders = ordersResult.value.data.orders || [];
+        setOrders(fetchedOrders);
         setTotalPages(ordersResult.value.data.totalPages || 1);
+        setTotalOrders(
+          ordersResult.value.data.totalOrders ??
+            ordersResult.value.data.total ??
+            ordersResult.value.data.pagination?.total ??
+            fetchedOrders.length
+        );
       } else if (ordersResult.status === "rejected") {
-        console.error("Error fetching orders:", ordersResult.reason);
+        if (import.meta.env.DEV) {
+          console.error("Error fetching orders:", ordersResult.reason);
+        }
         toast.error("Failed to load orders");
       }
     } catch (error) {
-      console.error("Error fetching orders:", error);
+      if (import.meta.env.DEV) console.error("Error fetching orders:", error);
       toast.error("Failed to load orders");
     } finally {
       clearTimeout(safetyTimer);
@@ -127,7 +137,7 @@ function OrderListPage() {
           setUserMap(map);
         }
       } catch (error) {
-        console.error("Error loading users:", error);
+        if (import.meta.env.DEV) console.error("Error loading users:", error);
       }
     };
 
@@ -170,7 +180,7 @@ function OrderListPage() {
         toast.error(response.data.message || "Failed to update status");
       }
     } catch (error) {
-      console.error("Error updating status:", error);
+      if (import.meta.env.DEV) console.error("Error updating status:", error);
       const errorMessage =
         error.response?.data?.message ||
         error.message ||
@@ -204,7 +214,7 @@ function OrderListPage() {
   };
 
   const stats = [
-    { label: "All", value: orders.length },
+    { label: "All", value: totalOrders },
     {
       label: "Pending",
       value: orders.filter((o) => o.orderStatus === "Pending").length,
@@ -332,6 +342,7 @@ function OrderListPage() {
 
         <div className="font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b]">
           Page {page} of {totalPages}
+          {totalPages > 1 && " · Status counts reflect current page"}
         </div>
       </div>
 

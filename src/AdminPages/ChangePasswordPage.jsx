@@ -2,7 +2,7 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Lock, ArrowLeft, Loader2 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 
 export default function ChangePasswordPage() {
   const [email, setEmail] = useState(localStorage.getItem("email") || "");
@@ -28,12 +28,22 @@ export default function ChangePasswordPage() {
 
     try {
       setLoading(true);
+      const resetToken = sessionStorage.getItem("reset_token");
+      if (!resetToken) {
+        toast.error("Please verify your reset OTP first");
+        navigate("/forget-password");
+        return;
+      }
+
       const res = await adminApi.changePassword(email.trim().toLowerCase(), {
         password,
         confirmPassword,
+        resetToken,
       });
 
       if (res.data?.success) {
+        sessionStorage.removeItem("otp_sent_reset");
+        sessionStorage.removeItem("reset_token");
         toast.success("Password updated successfully");
         navigate("/login");
       } else {

@@ -1,7 +1,6 @@
 // src/components/Navbar.jsx
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
-import { io } from "socket.io-client";
 import {
   Menu,
   X,
@@ -27,14 +26,17 @@ import {
   Sun,
   Moon,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useTheme } from "../contexts/ThemeContext.jsx";
+import { AnimatePresence } from "framer-motion";
+import { useTheme } from "../hooks/useTheme.js";
 import { useAuth } from "../hooks/useAuth.js";
 import { adminApi } from "../api/adminApi.js";
+import {
+  acquireAdminSocket,
+  releaseAdminSocket,
+} from "../utils/socketManager.js";
 import Swal from "sweetalert2";
 
 const EASE = [0.22, 1, 0.36, 1];
-const BACKEND_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 
 const ROUTE_NOTIFICATION_TYPES = {
   "/orders-list": ["new_order", "payment_received"],
@@ -65,7 +67,7 @@ export default function AdminNavbar() {
   const { isAuthenticated, admin, logout } = useAuth();
   const adminName =
     admin?.username || admin?.name || localStorage.getItem("adminName") || "";
-  const adminRole = admin?.role || localStorage.getItem("role") || "admin";
+  const adminRole = admin?.role || "admin";
   const isSuperAdmin = adminRole === "super_admin";
 
   const fetchUnreadCounts = useCallback(async () => {
@@ -82,7 +84,7 @@ export default function AdminNavbar() {
       if (chatRes.status === "fulfilled" && chatRes.value.data?.success) {
         setChatUnreadCount(chatRes.value.data.unreadCount || 0);
       }
-    } catch (e) {
+    } catch {
       // fail silently
     }
   }, [isAuthenticated]);
@@ -136,25 +138,21 @@ export default function AdminNavbar() {
           const payload = JSON.parse(atob(parts[1]));
           parsedAdminId = payload.id || payload._id || payload.userId || "";
         }
-      } catch (e) {}
+      } catch {
+        // ignore malformed token
+      }
     }
 
-    const socket = io(BACKEND_URL, {
-      transports: ["polling", "websocket"],
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
-      auth: { token },
-    });
+    const socket = acquireAdminSocket(token);
 
-    socket.on("connect", () => {
+    const handleConnect = () => {
       if (parsedAdminId) {
         socket.emit("joinUser", parsedAdminId);
       }
       socket.emit("joinUser", "admin");
-    });
+    };
 
-    socket.on("receiveLiveNotification", (payload) => {
+    const handleReceiveLiveNotification = (payload) => {
       const notifType = payload?.type || payload?.notification?.type || "system";
       const activeTypes = ROUTE_NOTIFICATION_TYPES[window.location.pathname] || [];
       if (activeTypes.includes(notifType)) {
@@ -179,18 +177,27 @@ export default function AdminNavbar() {
       window.dispatchEvent(
         new CustomEvent("adminLiveNotification", { detail: payload })
       );
-    });
+    };
 
-    socket.on("receiveDirectMessage", (message) => {
+    const handleReceiveDirectMessage = (message) => {
       if (message?.senderType !== "admin") {
         setChatUnreadCount((prev) => prev + 1);
       }
-    });
+    };
+
+    socket.on("connect", handleConnect);
+    socket.on("receiveLiveNotification", handleReceiveLiveNotification);
+    socket.on("receiveDirectMessage", handleReceiveDirectMessage);
+
+    if (socket.connected) {
+      handleConnect();
+    }
 
     return () => {
-      socket.off("receiveLiveNotification");
-      socket.off("receiveDirectMessage");
-      socket.disconnect();
+      socket.off("connect", handleConnect);
+      socket.off("receiveLiveNotification", handleReceiveLiveNotification);
+      socket.off("receiveDirectMessage", handleReceiveDirectMessage);
+      releaseAdminSocket();
     };
   }, [isAuthenticated, admin?._id, admin?.id]);
 
@@ -203,7 +210,7 @@ export default function AdminNavbar() {
         setUnreadCount(res.data.unreadCount || 0);
       }
     } catch (e) {
-      console.error("Failed to load notifications", e);
+      if (import.meta.env.DEV) console.error("Failed to load notifications", e);
     } finally {
       setNotifLoading(false);
     }
@@ -223,7 +230,7 @@ export default function AdminNavbar() {
       setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
       setUnreadCount(0);
     } catch (e) {
-      console.error(e);
+      if (import.meta.env.DEV) console.error(e);
     }
   };
 
@@ -236,7 +243,7 @@ export default function AdminNavbar() {
         );
         setUnreadCount((prev) => Math.max(0, prev - 1));
       } catch (e) {
-        console.error(e);
+        if (import.meta.env.DEV) console.error(e);
       }
     }
     setIsNotifOpen(false);
@@ -252,11 +259,14 @@ export default function AdminNavbar() {
   const handleDeleteNotif = async (e, id) => {
     e.stopPropagation();
     try {
+      const targetNotif = notifications.find((n) => n._id === id);
       await adminApi.deleteNotification(id);
       setNotifications((prev) => prev.filter((n) => n._id !== id));
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      if (targetNotif && !targetNotif.isRead) {
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
     } catch (e) {
-      console.error(e);
+      if (import.meta.env.DEV) console.error(e);
     }
   };
 
@@ -307,13 +317,17 @@ export default function AdminNavbar() {
   ];
 
   const secondaryLinks = [
-    {
-      name: "Admin staff",
-      to: "/admins-list",
-      icon: ShieldAlert,
-      desc: isSuperAdmin ? "2FA super admin controls" : "View admin accounts",
-      badge: isSuperAdmin ? "Super admin" : null,
-    },
+    ...(isSuperAdmin
+      ? [
+          {
+            name: "Admin staff",
+            to: "/admins-list",
+            icon: ShieldAlert,
+            desc: "2FA super admin controls",
+            badge: "Super admin",
+          },
+        ]
+      : []),
     {
       name: "Registered users",
       to: "/users-list",

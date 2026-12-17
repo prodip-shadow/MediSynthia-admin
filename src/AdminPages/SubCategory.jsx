@@ -13,7 +13,7 @@ import {
   CheckCircle,
   Package,
 } from "lucide-react";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import {
   PageContainer,

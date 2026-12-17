@@ -17,8 +17,9 @@ import {
   X,
 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
+import { escapeHtml } from "../utils/html";
 import {
   PageContainer,
   PageHeader,
@@ -104,7 +105,7 @@ export default function RetailersPage() {
   const handleVerify = async (seller) => {
     const result = await Swal.fire({
       title: "Verify and approve seller",
-      html: `Approve <b>${seller.storeName}</b> (Owner: ${seller.ownerName})? This allows them to sell products and participate in B2B medicine requisitions.`,
+      html: `Approve <b>${escapeHtml(seller.storeName)}</b> (Owner: ${escapeHtml(seller.ownerName)})? This allows them to sell products and participate in B2B medicine requisitions.`,
       icon: "question",
       showCancelButton: true,
       confirmButtonColor: "#059669",
@@ -158,7 +159,7 @@ export default function RetailersPage() {
         rejectReason.trim()
       );
       if (res.data?.success) {
-        toast.info("Seller application rejected");
+        toast("Seller application rejected");
         if (selectedSeller?._id === rejectTarget._id) {
           setSelectedSeller((prev) =>
             prev

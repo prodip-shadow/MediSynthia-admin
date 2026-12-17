@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { io } from "socket.io-client";
 import toast from "react-hot-toast";
 import {
   Search,
@@ -18,9 +17,12 @@ import {
   Loader2,
 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
+import {
+  acquireAdminSocket,
+  releaseAdminSocket,
+} from "../utils/socketManager";
 import { PageContainer, PageHeader, StatusDot } from "../components/AdminUI";
-
-const BACKEND_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
+import { useAuthenticatedFileUrl } from "../utils/authenticatedFile";
 
 const getInitials = (name) => {
   if (!name) return "?";
@@ -54,11 +56,7 @@ const formatChatTime = (date) => {
 
 const MessageBubble = ({ message, isOwnMessage }) => {
   const isFile = Boolean(message.fileUrl);
-  const fullFileUrl = isFile
-    ? message.fileUrl.startsWith("http")
-      ? message.fileUrl
-      : `${BACKEND_URL}${message.fileUrl}`
-    : "";
+  const fullFileUrl = useAuthenticatedFileUrl(isFile ? message.fileUrl : "");
   const isImage =
     isFile &&
     (message.fileType?.startsWith("image/") ||
@@ -576,41 +574,30 @@ const Messenger = () => {
     }
   };
 
-  // Initialize socket connection
+  // Initialize shared socket connection
   useEffect(() => {
     if (!adminId) return;
 
-    const newSocket = io(BACKEND_URL, {
-      transports: ["polling", "websocket"],
-      reconnection: true,
-      reconnectionAttempts: 5,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-      timeout: 20000,
-      autoConnect: true,
-      auth: {
-        token: localStorage.getItem("accessToken"),
-      },
-    });
+    const newSocket = acquireAdminSocket(localStorage.getItem("accessToken"));
 
-    newSocket.on("connect", () => {
+    const handleConnect = () => {
       setIsConnected(true);
       setRetryCount(0);
       newSocket.emit("joinUser", adminId);
       newSocket.emit("joinUser", "admin");
       loadUsers(newSocket);
-    });
+    };
 
-    newSocket.on("connect_error", (err) => {
+    const handleConnectError = (err) => {
       setIsConnected(false);
       console.error("[Admin Messenger] Socket connection error:", err);
-    });
+    };
 
-    newSocket.on("disconnect", () => {
+    const handleDisconnect = () => {
       setIsConnected(false);
-    });
+    };
 
-    newSocket.on("receiveDirectMessage", (message) => {
+    const handleReceiveDirectMessage = (message) => {
       const currentSelectedUser = selectedUserRef.current;
       const isViewingSender =
         currentSelectedUser &&
@@ -650,9 +637,9 @@ const Messenger = () => {
               new Date(b.lastMessageTime) - new Date(a.lastMessageTime)
           )
       );
-    });
+    };
 
-    newSocket.on("messageSent", (message) => {
+    const handleMessageSent = (message) => {
       const currentSelectedUser = selectedUserRef.current;
       if (
         currentSelectedUser &&
@@ -665,16 +652,27 @@ const Messenger = () => {
           return [...prev, message];
         });
       }
-    });
+    };
+
+    newSocket.on("connect", handleConnect);
+    newSocket.on("connect_error", handleConnectError);
+    newSocket.on("disconnect", handleDisconnect);
+    newSocket.on("receiveDirectMessage", handleReceiveDirectMessage);
+    newSocket.on("messageSent", handleMessageSent);
 
     setSocket(newSocket);
 
+    if (newSocket.connected) {
+      handleConnect();
+    }
+
     return () => {
-      newSocket.off("receiveDirectMessage");
-      newSocket.off("messageSent");
-      if (newSocket.connected) {
-        newSocket.disconnect();
-      }
+      newSocket.off("connect", handleConnect);
+      newSocket.off("connect_error", handleConnectError);
+      newSocket.off("disconnect", handleDisconnect);
+      newSocket.off("receiveDirectMessage", handleReceiveDirectMessage);
+      newSocket.off("messageSent", handleMessageSent);
+      releaseAdminSocket();
     };
   }, [adminId]);
 
@@ -753,14 +751,9 @@ const Messenger = () => {
       formData.append("senderType", "admin");
       if (caption) formData.append("message", caption);
 
-      const token = localStorage.getItem("accessToken");
-      const res = await fetch(`${BACKEND_URL}/upload`, {
-        method: "POST",
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
-      });
-      const json = await res.json();
-      if (res.ok && json.success && json.data) {
+      const res = await adminApi.uploadChatFile(formData);
+      const json = res.data;
+      if (json?.success && json?.data) {
         setMessages((prev) => [...prev, json.data]);
         setUsers((prev) =>
           prev.map((u) =>
@@ -777,7 +770,7 @@ const Messenger = () => {
         );
         toast.success("File sent");
       } else {
-        toast.error(json.error || json.message || "Failed to upload file");
+        toast.error(json?.error || json?.message || "Failed to upload file");
       }
     } catch (err) {
       console.error("Error uploading file:", err);

@@ -16,7 +16,6 @@ import {
   ChevronRight,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { toast as toastify } from "react-toastify";
 import Swal from "sweetalert2";
 import { DrawerShell } from "../components/AdminUI.jsx";
 import CreateProductForm from "../components/CreateProductForm.jsx";
@@ -28,6 +27,7 @@ const ProductsPage = () => {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [totalPages, setTotalPages] = useState(1);
+  const [totalProducts, setTotalProducts] = useState(0);
   const [togglingId, setTogglingId] = useState(null);
   const [filterAvailability, setFilterAvailability] = useState("All");
   const [showAddDrawer, setShowAddDrawer] = useState(false);
@@ -39,10 +39,14 @@ const ProductsPage = () => {
     setLoading(true);
     try {
       const res = await adminApi.getProducts({ page, limit });
-      setProducts(res.data.products || []);
+      const fetched = res.data.products || [];
+      setProducts(fetched);
       setTotalPages(res.data.totalPages || 1);
+      setTotalProducts(res.data.totalProducts ?? fetched.length);
     } catch (err) {
-      console.error("Fetch product failed", err?.response || err);
+      if (import.meta.env.DEV) {
+        console.error("Fetch product failed", err?.response || err);
+      }
       toast.error("Failed to fetch products");
     } finally {
       setLoading(false);
@@ -72,7 +76,7 @@ const ProductsPage = () => {
     return pages;
   };
 
-  const searchProduct = async (query) => {
+  const searchProduct = useCallback(async (query) => {
     if (!query.trim()) {
       fetchProduct();
       return;
@@ -83,16 +87,20 @@ const ProductsPage = () => {
       if (res.data.products) {
         setProducts(res.data.products);
         setTotalPages(res.data.totalPages || 1);
+        setTotalProducts(res.data.totalProducts ?? res.data.products.length);
       } else {
         setProducts([]);
+        setTotalProducts(0);
       }
     } catch (err) {
-      console.error("Search failed", err?.response || err);
+      if (import.meta.env.DEV) {
+        console.error("Search failed", err?.response || err);
+      }
       setProducts([]);
     } finally {
       setLoading(false);
     }
-  };
+  }, [fetchProduct]);
 
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
@@ -104,7 +112,7 @@ const ProductsPage = () => {
     }, 300);
 
     return () => clearTimeout(delayDebounceFn);
-  }, [search, fetchProduct]);
+  }, [search, fetchProduct, searchProduct]);
 
   const handleDelete = async (id) => {
     const result = await Swal.fire({
@@ -129,11 +137,13 @@ const ProductsPage = () => {
         icon: "success",
         confirmButtonColor: "#059669",
       });
-      toastify.success("Product deleted successfully");
+      toast.success("Product deleted successfully");
       fetchProduct();
     } catch (err) {
-      console.error("Delete failed", err?.response || err);
-      toastify.error("Failed to delete product");
+      if (import.meta.env.DEV) {
+        console.error("Delete failed", err?.response || err);
+      }
+      toast.error("Failed to delete product");
     } finally {
       setLoading(false);
     }
@@ -153,7 +163,7 @@ const ProductsPage = () => {
         );
         toast.success(!current ? "Marked available" : "Marked unavailable");
       }
-    } catch (err) {
+    } catch {
       toast.error("Failed to update availability");
     } finally {
       setTogglingId(null);
@@ -172,7 +182,7 @@ const ProductsPage = () => {
   });
 
   const filterTabs = [
-    { label: "All", value: products.length },
+    { label: "All", value: totalProducts },
     {
       label: "Available",
       value: products.filter((p) => p.isAvailable).length,
@@ -275,6 +285,7 @@ const ProductsPage = () => {
 
         <div className="font-mono text-[12px] tabular-nums text-[#737373] dark:text-[#85858b]">
           Page {page} of {totalPages}
+          {totalPages > 1 && " · Availability counts reflect current page"}
         </div>
       </div>
 
@@ -495,7 +506,7 @@ const ProductsPage = () => {
             </span>{" "}
             of{" "}
             <span className="text-[#171717] dark:text-[#ededed]">
-              {totalPages * limit}
+              {totalProducts}
             </span>
           </p>
 

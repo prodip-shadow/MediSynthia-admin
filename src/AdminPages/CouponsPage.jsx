@@ -10,7 +10,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import {
   PageContainer,
@@ -35,6 +35,7 @@ export default function CouponsPage() {
   const [editingCoupon, setEditingCoupon] = useState(null);
   const [formData, setFormData] = useState({
     code: "",
+    description: "",
     discountType: "percentage",
     discountAmount: "",
     minOrderAmount: "",
@@ -84,6 +85,7 @@ export default function CouponsPage() {
     setEditingCoupon(null);
     setFormData({
       code: "",
+      description: "",
       discountType: "percentage",
       discountAmount: "",
       minOrderAmount: "0",
@@ -99,6 +101,7 @@ export default function CouponsPage() {
     setEditingCoupon(coupon);
     setFormData({
       code: coupon.code,
+      description: coupon.description || "",
       discountType: coupon.discountType || "percentage",
       discountAmount: coupon.discountAmount ?? coupon.discountValue ?? "",
       minOrderAmount: coupon.minOrderAmount || "0",
@@ -434,6 +437,19 @@ export default function CouponsPage() {
               onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
               placeholder="e.g. EID50, HEALTH20"
               className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] font-mono font-medium text-[#171717] dark:text-[#ededed] uppercase focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-medium text-[#525252] dark:text-[#a1a1a6] mb-1.5">
+              Description (optional)
+            </label>
+            <input
+              type="text"
+              value={formData.description}
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+              placeholder="e.g. Eid festival 50% discount"
+              className="w-full px-3 py-2 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-[#fafafa] dark:bg-[#141415] text-[#171717] dark:text-[#ededed] focus:outline-none focus:ring-2 focus:ring-[#059669]/30"
             />
           </div>
 

@@ -1,65 +1,111 @@
 // src/contexts/AuthContext.jsx
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { adminApi } from '../api/adminApi';
+import React, { useState, useEffect, useCallback } from 'react';
+import { adminApi, clearAuthStorage } from '../api/adminApi';
 import { setupTokenRefresh, clearTokenRefresh } from '../utils/tokenManager';
-
-export const AuthContext = createContext();
+import { AuthContext } from './authContext';
 
 export const AuthProvider = ({ children }) => {
   const [admin, setAdmin] = useState(null);
   const [isInitialized, setIsInitialized] = useState(false);
   const [isVerified, setIsVerified] = useState(false);
 
+  const performTokenRefresh = useCallback(async () => {
+    try {
+      const res = await adminApi.refreshAdminToken();
+      if (res.data?.success && res.data?.accessToken) {
+        const newAccessToken = res.data.accessToken;
+        localStorage.setItem('accessToken', newAccessToken);
+        if (res.data.refreshToken) {
+          localStorage.setItem('refreshToken', res.data.refreshToken);
+        }
+        setAdmin((prev) => (prev ? { ...prev, accessToken: newAccessToken } : prev));
+        return newAccessToken;
+      }
+      throw new Error('Token refresh failed');
+    } catch (err) {
+      clearTokenRefresh();
+      clearAuthStorage();
+      setAdmin(null);
+      setIsVerified(false);
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+      throw err;
+    }
+  }, []);
+
   useEffect(() => {
+    let isMounted = true;
+
+    const clearSession = () => {
+      clearTokenRefresh();
+      clearAuthStorage();
+      if (isMounted) {
+        setAdmin(null);
+        setIsVerified(false);
+      }
+    };
+
     const initializeAuth = async () => {
       try {
         const token = localStorage.getItem('accessToken');
         const email = localStorage.getItem('email');
-        const isVerified = localStorage.getItem('isVerified');
-        
-        if (token && email && isVerified === 'true') {
-          // Set admin state from localStorage without blocking on API call
-          const storedRole = localStorage.getItem('role') || 'admin';
-          const storedName = localStorage.getItem('adminName') || '';
-          setAdmin({ accessToken: token, email, role: storedRole, username: storedName });
-          setIsVerified(true);
-          setIsInitialized(true);
+        const verified = localStorage.getItem('isVerified');
 
-          // Verify token validity in the background without blocking route rendering
-          adminApi
-            .getAdminById(email)
-            .then((response) => {
-              if (response.data?.data?.isVerified) {
-                const fetchedAdmin = response.data.data;
-                if (fetchedAdmin.role) localStorage.setItem('role', fetchedAdmin.role);
-                if (fetchedAdmin.username) localStorage.setItem('adminName', fetchedAdmin.username);
-                setAdmin((prev) => ({ ...prev, ...fetchedAdmin }));
-              } else {
-                localStorage.removeItem('accessToken');
-                localStorage.removeItem('refreshToken');
-                localStorage.removeItem('email');
-                localStorage.removeItem('adminName');
-                localStorage.removeItem('role');
-                localStorage.removeItem('isVerified');
-                setAdmin(null);
-                setIsVerified(false);
+        if (token && email && verified === 'true') {
+          // Verify token and authoritative role from backend before marking verified or rendering routes
+          try {
+            const response = await adminApi.getAdminById(email);
+            if (!isMounted) return;
+
+            const fetchedAdmin = response.data?.data;
+            if (fetchedAdmin?.isVerified) {
+              if (fetchedAdmin.role) {
+                localStorage.setItem('role', fetchedAdmin.role);
               }
-            })
-            .catch((err) => {
-              console.warn('Background profile fetch failed:', err?.message);
-            });
-          return;
+              if (fetchedAdmin.username) {
+                localStorage.setItem('adminName', fetchedAdmin.username);
+              }
+              setAdmin({ accessToken: token, email, ...fetchedAdmin });
+              setIsVerified(true);
+              setupTokenRefresh(performTokenRefresh);
+            } else {
+              clearSession();
+            }
+          } catch (err) {
+            if (!isMounted) return;
+            // Clear auth state on non-network / invalid-profile HTTP errors;
+            // on network errors keep unverified so routes stay blocked without wiping storage
+            if (err?.response) {
+              clearSession();
+            } else {
+              clearTokenRefresh();
+              setAdmin(null);
+              setIsVerified(false);
+              if (import.meta.env.DEV) {
+                console.warn('Profile verification failed (network):', err?.message);
+              }
+            }
+          }
         } else {
-          setAdmin(null);
-          setIsVerified(false);
+          if (isMounted) {
+            setAdmin(null);
+            setIsVerified(false);
+          }
         }
       } finally {
-        setIsInitialized(true);
+        if (isMounted) {
+          setIsInitialized(true);
+        }
       }
     };
 
     initializeAuth();
-  }, []);
+    return () => {
+      isMounted = false;
+      clearTokenRefresh();
+    };
+  }, [performTokenRefresh]);
 
   const login = (adminData) => {
     if (adminData?.accessToken) localStorage.setItem('accessToken', adminData.accessToken);
@@ -70,14 +116,8 @@ export const AuthProvider = ({ children }) => {
     localStorage.setItem('isVerified', 'true');
     setAdmin({ ...adminData });
     setIsVerified(true);
-    
-    // Setup automatic token refresh
-    setupTokenRefresh(() => {
-      adminApi.refreshAdminToken().catch(() => {
-        clearTokenRefresh();
-        window.location.href = '/login';
-      });
-    });
+
+    setupTokenRefresh(performTokenRefresh);
   };
 
   const logout = async () => {
@@ -85,19 +125,14 @@ export const AuthProvider = ({ children }) => {
       const token = localStorage.getItem('accessToken');
       clearTokenRefresh();
       if (token) {
-        // call backend to invalidate session
         await adminApi.logout();
       }
     } catch (err) {
-      // ignore network errors but log for debugging
-      console.error('Logout request failed', err?.response || err);
+      if (import.meta.env.DEV) {
+        console.error('Logout request failed', err?.response || err);
+      }
     } finally {
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      localStorage.removeItem('email');
-      localStorage.removeItem('adminName');
-      localStorage.removeItem('role');
-      localStorage.removeItem('isVerified');
+      clearAuthStorage();
       setAdmin(null);
       setIsVerified(false);
     }
@@ -109,6 +144,3 @@ export const AuthProvider = ({ children }) => {
     </AuthContext.Provider>
   );
 };
-
-// Hook
-export const useAuth = () => useContext(AuthContext);

@@ -12,7 +12,6 @@ import AdminListPage from "../AdminPages/AdminListPage.jsx";
 import UserDetailsPage from "../AdminPages/UserDetailsPage.jsx";
 import UserOrderPage from "../AdminPages/UserOrderPage.jsx";
 import UserPrescriptionPage from "../AdminPages/UserPrescriptionPage.jsx";
-import ErrorBoundary from "../AdminPages/ErrorBoundary.jsx";
 import ProductsListPage from "../AdminPages/ProductsPage.jsx";
 import ProductDetails from "../AdminPages/ProductDetails.jsx";
 import OrderListPage from "../AdminPages/OrderListPage.jsx";
@@ -41,11 +40,13 @@ import VerifyLoginOTP from "../AdminPages/VerifyLoginOTP.jsx";
 import PassResetOTP from "./../AdminPages/PassResetOTP";
 import OTPRouteGuard from "../components/OTPRouteGuard.jsx";
 
-const PrivateRoute = ({ children }) => {
-  const { isAuthenticated, isVerified } = useAuth();
+const PrivateRoute = ({ children, allowedRoles }) => {
+  const { isAuthenticated, isVerified, admin } = useAuth();
   const token = localStorage.getItem("accessToken");
   if (!isAuthenticated || !token || !isVerified)
     return <Navigate to="/login" replace />;
+  if (allowedRoles && !allowedRoles.includes(admin?.role))
+    return <Navigate to="/dashboard" replace />;
   return children;
 };
 
@@ -59,8 +60,7 @@ const AppRoutes = () => {
   }
 
   return (
-    <ErrorBoundary>
-      <Routes>
+    <Routes>
         <Route
           path="/"
           element={
@@ -81,7 +81,14 @@ const AppRoutes = () => {
           }
         />
         <Route path="/forget-password" element={<ForgetPasswordPage />} />
-        <Route path="/change-password" element={<ChangePasswordPage />} />
+        <Route
+          path="/change-password"
+          element={
+            <OTPRouteGuard type="reset">
+              <ChangePasswordPage />
+            </OTPRouteGuard>
+          }
+        />
         <Route path="/verify/:token" element={<VerifyAdmin />} />
         <Route
           path="/verifyotp"
@@ -130,7 +137,7 @@ const AppRoutes = () => {
         <Route
           path="/admins-list"
           element={
-            <PrivateRoute>
+            <PrivateRoute allowedRoles={["super_admin"]}>
               <AdminListPage />
             </PrivateRoute>
           }
@@ -305,7 +312,6 @@ const AppRoutes = () => {
         />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
-    </ErrorBoundary>
   );
 };
 

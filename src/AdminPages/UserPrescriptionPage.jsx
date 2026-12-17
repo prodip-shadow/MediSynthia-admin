@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { adminApi, API_URL } from "../api/adminApi";
-import { toast } from "react-toastify";
+import { adminApi } from "../api/adminApi";
+import { openAuthenticatedFile } from "../utils/authenticatedFile";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import {
   ArrowLeft,
@@ -70,12 +71,12 @@ const UserPrescriptionPage = () => {
     });
   };
 
-  const handleViewPrescription = (prescription) => {
-    if (prescription.prescriptionUrl) {
-      const url = prescription.prescriptionUrl.startsWith("http")
-        ? prescription.prescriptionUrl
-        : `${API_URL}${prescription.prescriptionUrl}`;
-      window.open(url, "_blank");
+  const handleViewPrescription = async (prescription) => {
+    if (!prescription.prescriptionUrl) return;
+    try {
+      await openAuthenticatedFile(prescription.prescriptionUrl);
+    } catch {
+      toast.error("Failed to open prescription file");
     }
   };
 

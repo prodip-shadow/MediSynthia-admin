@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { adminApi } from "../api/adminApi";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../hooks/useAuth.js";
 import {
   Loader2,
   Search,
@@ -15,8 +15,8 @@ import {
   UserPlus,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { toast as toastify } from "react-toastify";
 import Swal from "sweetalert2";
+import { escapeHtml } from "../utils/html";
 import {
   PageContainer,
   PageHeader,
@@ -64,7 +64,7 @@ const ToggleSwitch = ({ isBlocked, adminId, onToggle, disabled }) => {
     >
       <span
         className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform duration-150 ${
-          isBlocked ? "translate-x-1" : "translate-x-4.5"
+          isBlocked ? "translate-x-1" : "translate-x-[18px]"
         }`}
       />
       {loading && (
@@ -78,9 +78,7 @@ const ToggleSwitch = ({ isBlocked, adminId, onToggle, disabled }) => {
 
 const AdminListPage = () => {
   const { admin: currentAdmin } = useAuth();
-  const storedRole = localStorage.getItem("role");
-  const isSuperAdmin =
-    currentAdmin?.role === "super_admin" || storedRole === "super_admin";
+  const isSuperAdmin = currentAdmin?.role === "super_admin";
   const currentAdminId = currentAdmin?._id || currentAdmin?.id;
   const currentAdminEmail = (
     currentAdmin?.email ||
@@ -188,7 +186,7 @@ const AdminListPage = () => {
         setAdmins(response.data.data || []);
         setTotalPages(response.data.pagination?.totalPages || 1);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load admins");
     } finally {
       clearTimeout(safetyTimer);
@@ -253,7 +251,7 @@ const AdminListPage = () => {
 
   const handleToggleAdminStatus = async (adminId, shouldBlock) => {
     if (!isSuperAdmin) {
-      toastify.error(
+      toast.error(
         "Access denied. Only Super Admin can change admin status."
       );
       return;
@@ -261,7 +259,7 @@ const AdminListPage = () => {
 
     const target = admins.find((a) => a._id === adminId);
     if (isSelfAdmin(target)) {
-      toastify.error(
+      toast.error(
         "Super Admin cannot deactivate or block their own account."
       );
       return;
@@ -293,14 +291,14 @@ const AdminListPage = () => {
           a._id === adminId ? { ...a, isBlocked: shouldBlock } : a
         )
       );
-      toastify.success(
+      toast.success(
         shouldBlock
           ? "Admin deactivated/blocked successfully"
           : "Admin activated/unblocked successfully"
       );
       fetchStats();
     } catch (error) {
-      toastify.error(
+      toast.error(
         error.response?.data?.message || "Failed to update status"
       );
       fetchAdmins();
@@ -370,7 +368,7 @@ const AdminListPage = () => {
   const handleConfirmDelete2FA = async () => {
     const otpValue = deleteOtp.join("").trim();
     if (otpValue.length !== 6) {
-      return toastify.error("Please enter the complete 6-digit OTP code");
+      return toast.error("Please enter the complete 6-digit OTP code");
     }
 
     setDeleteLoading(true);
@@ -390,7 +388,7 @@ const AdminListPage = () => {
           icon: "success",
           confirmButtonColor: "#059669",
         });
-        toastify.success(res.data.message || "Admin deleted permanently");
+        toast.success(res.data.message || "Admin deleted permanently");
         setAdmins((prev) =>
           prev.filter((a) => a._id !== deleteTargetAdmin._id)
         );
@@ -399,10 +397,10 @@ const AdminListPage = () => {
         closeDeleteModal();
         fetchStats();
       } else {
-        toastify.error(res.data?.message || "Failed to delete admin");
+        toast.error(res.data?.message || "Failed to delete admin");
       }
     } catch (err) {
-      toastify.error(
+      toast.error(
         err.response?.data?.message || "Incorrect OTP or operation failed"
       );
     } finally {
@@ -418,10 +416,10 @@ const AdminListPage = () => {
       !addAdminData.phone ||
       !addAdminData.password
     ) {
-      return toastify.error("Please fill in all required fields");
+      return toast.error("Please fill in all required fields");
     }
     if (addAdminData.phone.length !== 11) {
-      return toastify.error("Phone number must be exactly 11 digits");
+      return toast.error("Phone number must be exactly 11 digits");
     }
     setAddAdminLoading(true);
     try {
@@ -429,10 +427,10 @@ const AdminListPage = () => {
       if (res.data?.success) {
         Swal.fire({
           title: "Admin registered",
-          html: `Admin account <b>${addAdminData.username}</b> (${
-            addAdminData.email
+          html: `Admin account <b>${escapeHtml(addAdminData.username)}</b> (${
+            escapeHtml(addAdminData.email)
           }) was created successfully.<br/><br/><span class="text-sm text-gray-500">Security verification link has been sent to Super Admin email (${
-            res.data.superAdminEmail || "your inbox"
+            escapeHtml(res.data.superAdminEmail || "your inbox")
           }).</span>`,
           icon: "success",
           confirmButtonColor: "#059669",
@@ -442,10 +440,10 @@ const AdminListPage = () => {
         fetchAdmins();
         fetchStats();
       } else {
-        toastify.error(res.data?.message || "Failed to register admin");
+        toast.error(res.data?.message || "Failed to register admin");
       }
     } catch (err) {
-      toastify.error(err.response?.data?.message || "Registration failed");
+      toast.error(err.response?.data?.message || "Registration failed");
     } finally {
       setAddAdminLoading(false);
     }

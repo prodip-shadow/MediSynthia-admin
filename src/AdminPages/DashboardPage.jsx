@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { adminApi } from "../api/adminApi";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../hooks/useAuth";
 import {
   Layers,
   Tag,
@@ -14,6 +15,8 @@ import {
   FileCheck,
   ChevronRight,
   ArrowUpRight,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 import {
   BarChart,
@@ -68,6 +71,8 @@ const statusConfig = {
 };
 
 const Dashboard = () => {
+  const { admin } = useAuth();
+  const isSuperAdmin = admin?.role === "super_admin";
   const [userCount, setUserCount] = useState(0);
   const [productCount, setProductCount] = useState(0);
   const [orderCount, setOrderCount] = useState(0);
@@ -85,17 +90,28 @@ const Dashboard = () => {
   const [medAppCount, setMedAppCount] = useState(0);
 
   const [loading, setLoading] = useState(true);
+  const [failedMetrics, setFailedMetrics] = useState([]);
   const [salesData, setSalesData] = useState([]);
   const [recentUsers, setRecentUsers] = useState([]);
   const [recentRetailers, setRecentRetailers] = useState([]);
   const navigate = useNavigate();
 
-  useEffect(() => {
+  const loadDashboardData = useCallback(() => {
     const token = localStorage.getItem("accessToken");
     if (!token) {
       setLoading(false);
-      return;
+      return undefined;
     }
+
+    setLoading(true);
+    setFailedMetrics([]);
+    const failures = [];
+
+    const recordFailure = (label, error) => {
+      if (error?.response?.status === 401) return;
+      failures.push(label);
+      if (import.meta.env.DEV) console.error(`Failed to fetch ${label}`, error);
+    };
 
     const fetchUsers = async () => {
       try {
@@ -108,38 +124,56 @@ const Dashboard = () => {
           payload.results ||
           [];
         const totalFromPayload =
-          payload.pagination?.total ||
-          payload.data?.pagination?.total ||
-          payload.pagination?.totalPages ||
-          payload.data?.pagination?.totalPages ||
-          usersFromPayload.length ||
-          0;
+          payload.pagination?.total ??
+          payload.data?.pagination?.total ??
+          (Array.isArray(usersFromPayload) ? usersFromPayload.length : 0);
 
         setUserCount(totalFromPayload);
         setRecentUsers(Array.isArray(usersFromPayload) ? usersFromPayload : []);
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch users", error);
+        recordFailure("users", error);
       }
     };
 
     const fetchProducts = async () => {
       try {
-        const res = await adminApi.getProducts(1, 5);
+        const res = await adminApi.getProducts({ page: 1, limit: 5 });
         setProductCount(res.data?.totalProducts || 0);
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch products", error);
+        recordFailure("products", error);
       }
     };
 
     const fetchOrders = async () => {
       try {
-        const res = await adminApi.getOrders(1, 5);
+        const res = await adminApi.getOrders(1, 100);
         setOrderCount(res.data?.totalOrders || 0);
+
+        const orders = res.data?.orders || [];
+        const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const days = [];
+        const bucketMap = new Map();
+        for (let i = 6; i >= 0; i--) {
+          const d = new Date();
+          d.setHours(0, 0, 0, 0);
+          d.setDate(d.getDate() - i);
+          const key = d.toISOString().slice(0, 10);
+          const entry = { day: dayNames[d.getDay()], sales: 0, orders: 0 };
+          days.push(entry);
+          bucketMap.set(key, entry);
+        }
+        for (const order of orders) {
+          if (!order?.createdAt) continue;
+          const key = new Date(order.createdAt).toISOString().slice(0, 10);
+          const bucket = bucketMap.get(key);
+          if (bucket) {
+            bucket.orders += 1;
+            bucket.sales += Number(order.totalAmount || order.finalAmount || 0);
+          }
+        }
+        setSalesData(days);
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch orders", error);
+        recordFailure("orders", error);
       }
     };
 
@@ -148,8 +182,7 @@ const Dashboard = () => {
         const res = await adminApi.getCategories();
         setCategoryCount(res.data?.categories?.length || 0);
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch categories", error);
+        recordFailure("categories", error);
       }
     };
 
@@ -158,18 +191,18 @@ const Dashboard = () => {
         const res = await adminApi.getSubCategories();
         setSubCategoryCount(res.data?.subCategories?.length || 0);
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch sub-categories", error);
+        recordFailure("subcategories", error);
       }
     };
 
     const fetchPrescriptions = async () => {
       try {
         const res = await adminApi.getAllPrescriptions();
-        setPrescriptionCount(res.data?.prescriptions?.length || 0);
+        setPrescriptionCount(
+          res.data?.totalPrescriptions ?? res.data?.prescriptions?.length ?? 0
+        );
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch prescription", error);
+        recordFailure("prescriptions", error);
       }
     };
 
@@ -178,8 +211,7 @@ const Dashboard = () => {
         const res = await adminApi.getAllBanners();
         setCarouselCount(res.data?.banners?.length || 0);
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch banner", error);
+        recordFailure("banners", error);
       }
     };
 
@@ -196,8 +228,7 @@ const Dashboard = () => {
           );
         }
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch contacts", error);
+        recordFailure("contacts", error);
       }
     };
 
@@ -208,8 +239,7 @@ const Dashboard = () => {
           setAdminCount(res.data.data?.total || 0);
         }
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch admin stats", error);
+        recordFailure("admin stats", error);
       }
     };
 
@@ -221,8 +251,7 @@ const Dashboard = () => {
           setSupplierCount(Array.isArray(suppliers) ? suppliers.length : 0);
         }
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch suppliers", error);
+        recordFailure("suppliers", error);
       }
     };
 
@@ -234,8 +263,7 @@ const Dashboard = () => {
           setGenericCount(Array.isArray(generics) ? generics.length : 0);
         }
       } catch (error) {
-        if (error.response?.status === 401) return;
-        console.error("Failed to fetch generics", error);
+        recordFailure("generics", error);
       }
     };
 
@@ -244,7 +272,9 @@ const Dashboard = () => {
         const res = await adminApi.getRetailers({ page: 1, limit: 5 });
         setRetailerCount(res.data?.pagination?.total || 0);
         setRecentRetailers(res.data?.data || []);
-      } catch (error) {}
+      } catch (error) {
+        recordFailure("retailers", error);
+      }
     };
 
     const fetchCoupons = async () => {
@@ -253,14 +283,18 @@ const Dashboard = () => {
         setCouponCount(
           res.data?.pagination?.total || res.data?.coupons?.length || 0
         );
-      } catch (error) {}
+      } catch (error) {
+        recordFailure("coupons", error);
+      }
     };
 
     const fetchRequisitions = async () => {
       try {
         const res = await adminApi.getRequisitions({ page: 1, limit: 1 });
         setRequisitionCount(res.data?.pagination?.total || 0);
-      } catch (error) {}
+      } catch (error) {
+        recordFailure("requisitions", error);
+      }
     };
 
     const fetchStoreProductsPending = async () => {
@@ -271,18 +305,10 @@ const Dashboard = () => {
           status: "pending",
         });
         setMedAppCount(res.data?.counts?.pending || 0);
-      } catch (error) {}
+      } catch (error) {
+        recordFailure("pending store products", error);
+      }
     };
-
-    setSalesData([
-      { day: "Mon", sales: 250, orders: 12 },
-      { day: "Tue", sales: 400, orders: 18 },
-      { day: "Wed", sales: 300, orders: 15 },
-      { day: "Thu", sales: 500, orders: 22 },
-      { day: "Fri", sales: 700, orders: 28 },
-      { day: "Sat", sales: 650, orders: 24 },
-      { day: "Sun", sales: 550, orders: 20 },
-    ]);
 
     // Safety timeout so loading indicator never hangs if an endpoint stalls
     const safetyTimer = setTimeout(() => {
@@ -307,11 +333,17 @@ const Dashboard = () => {
       fetchStoreProductsPending(),
     ]).finally(() => {
       clearTimeout(safetyTimer);
+      setFailedMetrics(failures);
       setLoading(false);
     });
 
     return () => clearTimeout(safetyTimer);
   }, []);
+
+  useEffect(() => {
+    const cleanup = loadDashboardData();
+    return cleanup;
+  }, [loadDashboardData]);
 
   const primaryKpis = [
     {
@@ -321,7 +353,7 @@ const Dashboard = () => {
       to: "/users-list",
     },
     {
-      label: "Pending orders",
+      label: "Total orders",
       value: orderCount,
       meta: "Order fulfillment",
       to: "/orders-list",
@@ -401,12 +433,16 @@ const Dashboard = () => {
       icon: MessageCircle,
       to: "/contact",
     },
-    {
-      label: "Admin staff",
-      value: adminCount,
-      icon: Shield,
-      to: "/admins-list",
-    },
+    ...(isSuperAdmin
+      ? [
+          {
+            label: "Admin staff",
+            value: adminCount,
+            icon: Shield,
+            to: "/admins-list",
+          },
+        ]
+      : []),
   ];
 
   const weeklySalesTotal = salesData.reduce((sum, d) => sum + d.sales, 0);
@@ -449,6 +485,31 @@ const Dashboard = () => {
           </button>
         </div>
       </div>
+
+      {failedMetrics.length > 0 && (
+        <div
+          role="alert"
+          className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[10px] border border-[#dc2626]/25 dark:border-[#e5484d]/30 bg-[#dc2626]/[0.06] dark:bg-[#e5484d]/[0.08] px-4 py-3 text-[13px] text-[#991b1b] dark:text-[#fca5a5]"
+        >
+          <div className="flex items-start sm:items-center gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0 text-[#dc2626] dark:text-[#e5484d]" />
+            <span>
+              Failed to load {failedMetrics.length} metric
+              {failedMetrics.length === 1 ? "" : "s"} ({failedMetrics.join(", ")}).
+              Displayed counts may be incomplete.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={loadDashboardData}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 self-start sm:self-auto shrink-0 h-8 px-3 rounded-[7px] border border-[#dc2626]/30 dark:border-[#e5484d]/35 bg-white dark:bg-[#19191b] text-[12px] font-medium text-[#171717] dark:text-[#ededed] hover:bg-[#f4f4f5] dark:hover:bg-[#232325] disabled:opacity-50 transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Primary KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 sm:mb-8">

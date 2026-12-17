@@ -1,6 +1,6 @@
 import React from "react";
 import { X } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 
 const DRAWER_EASE = [0.22, 1, 0.36, 1];
 

@@ -15,7 +15,7 @@ import {
   ChevronDown,
   MessageCircle,
 } from "lucide-react";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import { useAuth } from "../hooks/useAuth";
 import {
@@ -237,41 +237,6 @@ const PrescriptionListPage = () => {
     } catch (err) {
       console.error("Failed to update status", err);
       toast.error(err.response?.data?.message || "Failed to update status");
-    }
-  };
-
-  const handleDelete = async (id) => {
-    const result = await Swal.fire({
-      title: "Delete prescription?",
-      text: "Are you sure you want to permanently delete this prescription?",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#dc2626",
-      cancelButtonColor: "#525252",
-      confirmButtonText: "Yes, delete",
-      cancelButtonText: "Cancel",
-    });
-
-    if (!result.isConfirmed) return;
-
-    try {
-      setLoading(true);
-      await adminApi.deletePrescription(id);
-      Swal.fire({
-        title: "Deleted",
-        text: "Prescription deleted successfully.",
-        icon: "success",
-        confirmButtonColor: "#059669",
-      });
-      toast.success("Prescription deleted");
-      fetchPrescriptions();
-    } catch (err) {
-      console.error("Delete failed", err?.response || err);
-      toast.error(
-        err?.response?.data?.message || "Failed to delete prescription"
-      );
-    } finally {
-      setLoading(false);
     }
   };
 

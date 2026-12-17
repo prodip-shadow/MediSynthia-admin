@@ -1,7 +1,6 @@
-// src/context/ThemeContext.jsx
-import React, { createContext, useState, useEffect, useContext } from "react";
-
-const ThemeContext = createContext();
+// src/contexts/ThemeContext.jsx
+import React, { useState, useEffect } from "react";
+import { ThemeContext } from "./themeContext.js";
 
 export const ThemeProvider = ({ children }) => {
   const [isDayMode, setIsDayMode] = useState(true);
@@ -24,5 +23,3 @@ export const ThemeProvider = ({ children }) => {
     </ThemeContext.Provider>
   );
 };
-
-export const useTheme = () => useContext(ThemeContext);

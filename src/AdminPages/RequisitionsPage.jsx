@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   FileSpreadsheet,
@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { adminApi } from "../api/adminApi";
 import { useAuth } from "../hooks/useAuth";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import {
   PageContainer,
@@ -67,7 +67,6 @@ export default function RequisitionsPage() {
   const [selectedFulfillment, setSelectedFulfillment] = useState(null);
   const [challanDetailsData, setChallanDetailsData] = useState(null);
   const [isChallanModalOpen, setIsChallanModalOpen] = useState(false);
-  const challanPrintRef = useRef(null);
 
   // Fulfill Drawer
   const [fulfillingReq, setFulfillingReq] = useState(null);
@@ -178,7 +177,7 @@ export default function RequisitionsPage() {
         if (!cancelled && res.data?.success) {
           setCatalogProducts(res.data.products || res.data.data || []);
         }
-      } catch (e) {
+      } catch {
         // silent fallback
       }
     };
@@ -519,19 +518,6 @@ export default function RequisitionsPage() {
   </div>
 </body>
 </html>`;
-  };
-
-  const handleOpenEditModal = (req) => {
-    setEditingReq(req);
-    setEditItems(
-      (req.items || []).map((it) => ({
-        medicineName: it.medicineName || "",
-        genericName: it.genericName || "",
-        quantityRequired: it.quantityRequired || 1,
-        unit: it.unit || "box",
-      }))
-    );
-    setEditNotes(req.notes || "");
   };
 
   const handleEditSubmit = async (e) => {

@@ -7,7 +7,7 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8080";
 export const API_URL = API_BASE_URL;
 
 // Create an axios instance
-const apiClient = axios.create({
+export const apiClient = axios.create({
   baseURL: API_BASE_URL,
   timeout: 12000,
   headers: {
@@ -26,53 +26,83 @@ apiClient.interceptors.request.use((config) => {
   return config;
 });
 
+// Clear all admin auth keys from localStorage
+export const clearAuthStorage = () => {
+  localStorage.removeItem("accessToken");
+  localStorage.removeItem("refreshToken");
+  localStorage.removeItem("email");
+  localStorage.removeItem("adminName");
+  localStorage.removeItem("role");
+  localStorage.removeItem("isVerified");
+};
+
+let refreshPromise = null;
+
+const redirectToLogin = () => {
+  if (window.location.pathname !== "/login") {
+    window.location.href = "/login";
+  }
+};
+
 // Handle token refresh on 401 response
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     const originalRequest = error.config;
+    const requestUrl = originalRequest?.url || "";
+    const isAuthEndpoint =
+      requestUrl.includes("/admin/login") ||
+      requestUrl.includes("/admin/refresh-token") ||
+      requestUrl.includes("/admin/verify");
 
-    // If response is 401 and we haven't already tried to refresh
-    if (error.response?.status === 401 && !originalRequest._retry) {
+    // If response is 401, not an auth endpoint, and we haven't already tried to refresh
+    if (
+      error.response?.status === 401 &&
+      !originalRequest?._retry &&
+      !isAuthEndpoint
+    ) {
       originalRequest._retry = true;
 
       try {
-        const refreshToken = localStorage.getItem("refreshToken");
+        if (!refreshPromise) {
+          const refreshToken = localStorage.getItem("refreshToken");
+          if (!refreshToken) {
+            clearAuthStorage();
+            redirectToLogin();
+            return Promise.reject(error);
+          }
 
-        if (!refreshToken) {
-          // No refresh token, redirect to login
-          localStorage.removeItem("accessToken");
-          localStorage.removeItem("refreshToken");
-          window.location.href = "/admin/login";
-          return Promise.reject(error);
+          refreshPromise = axios
+            .post(
+              `${API_BASE_URL}/admin/refresh-token`,
+              { refreshToken },
+              { timeout: 12000 },
+            )
+            .then((response) => {
+              if (response.data?.success && response.data?.accessToken) {
+                const newAccessToken = response.data.accessToken;
+                localStorage.setItem("accessToken", newAccessToken);
+                if (response.data.refreshToken) {
+                  localStorage.setItem(
+                    "refreshToken",
+                    response.data.refreshToken,
+                  );
+                }
+                return newAccessToken;
+              }
+              throw new Error("Refresh token rejected");
+            })
+            .finally(() => {
+              refreshPromise = null;
+            });
         }
 
-        // Call refresh token endpoint
-        const response = await apiClient.post("/admin/refresh-token", {
-          refreshToken,
-        });
-
-        if (response.data?.success && response.data?.accessToken) {
-          const newAccessToken = response.data.accessToken;
-          localStorage.setItem("accessToken", newAccessToken);
-
-          // Update the original request with new token
-          originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-
-          // Retry original request
-          return apiClient(originalRequest);
-        } else {
-          // Refresh failed, redirect to login
-          localStorage.removeItem("accessToken");
-          localStorage.removeItem("refreshToken");
-          window.location.href = "/admin/login";
-          return Promise.reject(error);
-        }
+        const newAccessToken = await refreshPromise;
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+        return apiClient(originalRequest);
       } catch (refreshError) {
-        // Refresh failed, redirect to login
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("refreshToken");
-        window.location.href = "/admin/login";
+        clearAuthStorage();
+        redirectToLogin();
         return Promise.reject(refreshError);
       }
     }
@@ -88,13 +118,20 @@ export const adminApi = {
   verifyEmail: () => apiClient.post("/admin/verify"),
   login: (data) => apiClient.post("/admin/login", data),
   verifyOtp: (email, data) => apiClient.post(`/admin/verify/${email}`, data),
-  logout: () => apiClient.post("/admin/logout"),
+  logout: () =>
+    apiClient.post("/admin/logout", {
+      refreshToken: localStorage.getItem("refreshToken") || undefined,
+    }),
   resendEmail: (email) =>
     apiClient.post(`/admin/resend-email/${encodeURIComponent(email)}`),
   refreshAdminToken: () =>
-    apiClient.post("/admin/refresh-token", {
-      refreshToken: localStorage.getItem("refreshToken"),
-    }),
+    axios.post(
+      `${API_BASE_URL}/admin/refresh-token`,
+      {
+        refreshToken: localStorage.getItem("refreshToken"),
+      },
+      { timeout: 12000 },
+    ),
 
   // Password Reset
   forgetPassword: (data) => apiClient.post("/admin/forget", data),
@@ -104,8 +141,14 @@ export const adminApi = {
     apiClient.post(`/admin/changepass/${email}`, data),
 
   // Users
-  getUsers: (page = 1, limit = 10) =>
-    apiClient.get(`/admin/alluser?page=${page}&limit=${limit}`),
+  getUsers: (page = 1, limit = 10, sortOrder) => {
+    const params = new URLSearchParams({
+      page: String(page),
+      limit: String(limit),
+    });
+    if (sortOrder) params.append("sortOrder", sortOrder);
+    return apiClient.get(`/admin/alluser?${params.toString()}`);
+  },
   searchUsers: (search) =>
     apiClient.get(`/admin/search-user?search=${encodeURIComponent(search)}`),
   blockUser: (userId) => apiClient.patch(`/admin/block-user/${userId}`),
@@ -138,7 +181,7 @@ export const adminApi = {
 
   // Prescriptions
   getAllPrescriptions: (page = 1, limit = 10) =>
-    apiClient.get(`/admin/get-all-prescription?page=${page}&limit=${limit}`),
+    apiClient.get(`/prescription/admin/all?page=${page}&limit=${limit}`),
   getPrescriptionById: (id) => apiClient.get(`/admin/prescription/${id}`),
   getPrescriptionsByUserId: (userId) =>
     apiClient.get(`/prescription/user/${userId}`),
@@ -157,7 +200,6 @@ export const adminApi = {
       {},
       { headers: { Authorization: `Bearer ${token}` } },
     ),
-  resendEmail: (email) => apiClient.post(`/admin/resend-email/${email}`),
 
   // Products
   getProducts: ({ page = 1, limit = 100 } = {}) =>
@@ -247,19 +289,14 @@ export const adminApi = {
   // Categories
   getCategories: () => apiClient.get("/category/admin"),
   searchCategories: async (search) => {
-    try {
-      const response = await apiClient.get("/category");
-      const filtered = response.data.categories?.filter((cat) =>
-        cat.name.toLowerCase().includes(search.toLowerCase()),
-      );
-      return {
-        data: { success: true, results: filtered, categories: filtered },
-      };
-    } catch (error) {
-      throw error;
-    }
+    const response = await apiClient.get("/category");
+    const filtered = response.data.categories?.filter((cat) =>
+      cat.name.toLowerCase().includes(search.toLowerCase()),
+    );
+    return {
+      data: { success: true, results: filtered, categories: filtered },
+    };
   },
-  getCategoryById: (id) => apiClient.get(`/category/${id}`),
   createCategory: (data) => {
     if (data instanceof FormData) {
       return apiClient.post("/category", data, {
@@ -311,7 +348,13 @@ export const adminApi = {
   deleteGeneric: (id) => apiClient.delete(`/generic/${id}`),
 
   // Banner/Carousel
-  getAllBanners: () => apiClient.get("/banneradd/getall-carosal"),
+  getAllBanners: (page, limit) => {
+    const params = new URLSearchParams();
+    if (page !== undefined && page !== null) params.append("page", String(page));
+    if (limit !== undefined && limit !== null) params.append("limit", String(limit));
+    const qs = params.toString();
+    return apiClient.get(`/banneradd/getall-carosal${qs ? `?${qs}` : ""}`);
+  },
   getBanner: (bannerNumber) =>
     apiClient.get(`/banneradd/get?bannerNumber=${bannerNumber}`),
   createBanner: (data) => {
@@ -337,6 +380,10 @@ export const adminApi = {
   getChatUsers: () => apiClient.get("/api/chat/users"),
   getChatMessages: (userId) => apiClient.get(`/api/chat/messages/${userId}`),
   sendChatMessage: (data) => apiClient.post("/api/chat/send", data),
+  uploadChatFile: (formData) =>
+    apiClient.post("/upload", formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    }),
   getUnreadCount: () => apiClient.get("/api/chat/unread-count"),
 
   // Contacts

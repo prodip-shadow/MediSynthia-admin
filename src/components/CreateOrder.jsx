@@ -341,7 +341,7 @@ const CreateOrder = ({
         if (statusRes.data.success && statusRes.data.statuses) {
           setStatuses(statusRes.data.statuses);
         }
-      } catch (e) {
+      } catch {
         // Use default statuses
       }
     };
@@ -365,7 +365,7 @@ const CreateOrder = ({
           setProducts([]);
           setShowProductDropdown(false);
         }
-      } catch (error) {
+      } catch {
         setProducts([]);
         setShowProductDropdown(false);
       }
@@ -393,7 +393,7 @@ const CreateOrder = ({
         } else {
           setUsers([]);
         }
-      } catch (error) {
+      } catch {
         setUsers([]);
       }
     };

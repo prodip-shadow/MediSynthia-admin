@@ -16,7 +16,11 @@ import {
   AlertCircle,
   MessageCircle,
 } from "lucide-react";
-import { adminApi, API_URL } from "../api/adminApi";
+import { adminApi } from "../api/adminApi";
+import {
+  openAuthenticatedFile,
+  downloadAuthenticatedFile,
+} from "../utils/authenticatedFile";
 import toast from "react-hot-toast";
 import { PageContainer, PageHeader, StatusDot } from "../components/AdminUI";
 
@@ -80,26 +84,24 @@ function PrescriptionDetailsPage() {
     }
   };
 
-  const handleViewPrescription = () => {
-    if (prescription?.prescriptionUrl) {
-      const url = prescription.prescriptionUrl.startsWith("http")
-        ? prescription.prescriptionUrl
-        : `${API_URL}${prescription.prescriptionUrl}`;
-      window.open(url, "_blank", "noopener,noreferrer");
+  const handleViewPrescription = async () => {
+    if (!prescription?.prescriptionUrl) return;
+    try {
+      await openAuthenticatedFile(prescription.prescriptionUrl);
+    } catch {
+      toast.error("Failed to open prescription file");
     }
   };
 
-  const handleDownloadPrescription = () => {
-    if (prescription?.prescriptionUrl) {
-      const url = prescription.prescriptionUrl.startsWith("http")
-        ? prescription.prescriptionUrl
-        : `${API_URL}${prescription.prescriptionUrl}`;
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `prescription-${prescription._id}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+  const handleDownloadPrescription = async () => {
+    if (!prescription?.prescriptionUrl) return;
+    try {
+      await downloadAuthenticatedFile(
+        prescription.prescriptionUrl,
+        `prescription-${prescription._id}.pdf`
+      );
+    } catch {
+      toast.error("Failed to download prescription file");
     }
   };
 

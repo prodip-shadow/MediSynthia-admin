@@ -26,7 +26,7 @@ import {
   Check,
 } from "lucide-react";
 import { adminApi, API_URL } from "../api/adminApi";
-import { toast } from "react-toastify";
+import toast from "react-hot-toast";
 import Swal from "sweetalert2";
 import {
   PageContainer,
@@ -108,7 +108,7 @@ function OrderDetailsPage() {
       if (res.data?.success && Array.isArray(res.data.carriers)) {
         setCarriers(res.data.carriers);
       }
-    } catch (err) {
+    } catch {
       // keep default carrier options
     }
   };
@@ -124,15 +124,22 @@ function OrderDetailsPage() {
       const res = await adminApi.getParcelTracking(code);
       if (res.data?.success && res.data.consignment) {
         const c = res.data.consignment;
+        const escapeHtml = (val) =>
+          String(val ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
         Swal.fire({
           title: "Live parcel tracking",
           html: `<div style="text-align:left;font-size:13px;line-height:1.7;">
-            <p><b>Order ID:</b> ${c.orderId}</p>
-            <p><b>Carrier:</b> ${c.carrier}</p>
-            <p><b>Tracking Code:</b> <span style="font-family:monospace;">${c.trackingCode || "N/A"}</span></p>
-            <p><b>Consignment ID:</b> <span style="font-family:monospace;">${c.consignmentId || "N/A"}</span></p>
-            <p><b>Courier Status:</b> <span style="font-weight:bold;color:#059669;">${c.deliveryStatus}</span></p>
-            <p><b>Order Status:</b> ${c.orderStatus}</p>
+            <p><b>Order ID:</b> ${escapeHtml(c.orderId)}</p>
+            <p><b>Carrier:</b> ${escapeHtml(c.carrier)}</p>
+            <p><b>Tracking Code:</b> <span style="font-family:monospace;">${escapeHtml(c.trackingCode || "N/A")}</span></p>
+            <p><b>Consignment ID:</b> <span style="font-family:monospace;">${escapeHtml(c.consignmentId || "N/A")}</span></p>
+            <p><b>Courier Status:</b> <span style="font-weight:bold;color:#059669;">${escapeHtml(c.deliveryStatus)}</span></p>
+            <p><b>Order Status:</b> ${escapeHtml(c.orderStatus)}</p>
           </div>`,
           icon: "info",
           confirmButtonColor: "#059669",
@@ -195,12 +202,19 @@ function OrderDetailsPage() {
       if (res.data?.success) {
         setOrder(res.data.order);
         setIsDispatchModalOpen(false);
+        const escapeHtml = (val) =>
+          String(val ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
         Swal.fire({
           title: "Dispatched to delivery app",
           html: `<div style="text-align: left; font-size: 13px; line-height: 1.6;">
-            <p><b>Carrier:</b> ${res.data.dispatchResult.carrier}</p>
-            <p><b>Consignment ID:</b> ${res.data.dispatchResult.consignmentId}</p>
-            <p><b>Tracking Code:</b> <span style="font-family: monospace; color: #059669; font-weight: bold;">${res.data.dispatchResult.trackingCode}</span></p>
+            <p><b>Carrier:</b> ${escapeHtml(res.data.dispatchResult.carrier)}</p>
+            <p><b>Consignment ID:</b> ${escapeHtml(res.data.dispatchResult.consignmentId)}</p>
+            <p><b>Tracking Code:</b> <span style="font-family: monospace; color: #059669; font-weight: bold;">${escapeHtml(res.data.dispatchResult.trackingCode)}</span></p>
             <p style="color: #059669; font-weight: 500; margin-top: 10px;">Order delivery data has been passed to the delivery app successfully.</p>
           </div>`,
           icon: "success",
@@ -241,7 +255,9 @@ function OrderDetailsPage() {
             toast.error("Order not found");
           }
         } else {
-          console.error("Error fetching order:", orderResult.reason);
+          if (import.meta.env.DEV) {
+            console.error("Error fetching order:", orderResult.reason);
+          }
           toast.error("Failed to load order details");
         }
 
@@ -259,7 +275,9 @@ function OrderDetailsPage() {
           }
         }
       } catch (error) {
-        console.error("Error loading order details:", error);
+        if (import.meta.env.DEV) {
+          console.error("Error loading order details:", error);
+        }
       } finally {
         clearTimeout(safetyTimer);
         if (!cancelled) setLoading(false);
@@ -304,7 +322,7 @@ function OrderDetailsPage() {
         toast.error(response.data.message || "Failed to delete order");
       }
     } catch (error) {
-      console.error("Error deleting order:", error);
+      if (import.meta.env.DEV) console.error("Error deleting order:", error);
       toast.error(error.response?.data?.message || "Failed to delete order");
     } finally {
       setDeleting(false);
@@ -343,7 +361,7 @@ function OrderDetailsPage() {
         toast.error(response.data.message || "Failed to update status");
       }
     } catch (error) {
-      console.error("Error updating status:", error);
+      if (import.meta.env.DEV) console.error("Error updating status:", error);
       toast.error(error.response?.data?.message || "Failed to update status");
     } finally {
       setUpdating(false);
@@ -354,13 +372,9 @@ function OrderDetailsPage() {
     const { value: inputOtp } = await Swal.fire({
       title: "Confirm delivery with OTP",
       input: "text",
-      inputLabel: `Enter customer's delivery OTP (Expected: ${
-        order.deliveryOtp ||
-        order.deliveryVerificationCode ||
-        "Sent to customer"
-      }):`,
+      inputLabel: "Enter customer's delivery OTP (sent to customer):",
       inputPlaceholder: "Enter 6-digit OTP code",
-      inputValue: order.deliveryOtp || "",
+      inputValue: "",
       showCancelButton: true,
       confirmButtonColor: "#059669",
       cancelButtonColor: "#525252",
@@ -456,7 +470,9 @@ function OrderDetailsPage() {
         toast.error(res.data?.message || "Failed to update order details");
       }
     } catch (err) {
-      console.error("Failed to update order details:", err);
+      if (import.meta.env.DEV) {
+        console.error("Failed to update order details:", err);
+      }
       toast.error(
         err.response?.data?.message || "Failed to update order details"
       );

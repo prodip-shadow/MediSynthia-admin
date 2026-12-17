@@ -11,7 +11,6 @@ import {
   Plus,
 } from "lucide-react";
 import toast from "react-hot-toast";
-import { toast as toastify } from "react-toastify";
 import Swal from "sweetalert2";
 import CreateOrder from "../components/CreateOrder";
 import {
@@ -73,7 +72,7 @@ const ToggleSwitch = ({ isBlocked, userId, onToggle }) => {
     >
       <span
         className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform duration-150 ${
-          isBlocked ? "translate-x-1" : "translate-x-4.5"
+          isBlocked ? "translate-x-1" : "translate-x-[18px]"
         }`}
       />
       {loading && (
@@ -88,6 +87,7 @@ const ToggleSwitch = ({ isBlocked, userId, onToggle }) => {
 const UserListPage = () => {
   const [users, setUsers] = useState([]);
   const [totalUser, setTotalUser] = useState([]);
+  const [totalUsersCount, setTotalUsersCount] = useState(0);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [limit] = useState(10);
@@ -118,11 +118,13 @@ const UserListPage = () => {
     try {
       const response = await adminApi.getUsers(page, limit, sortOrder);
       if (response.data.success) {
-        setUsers(response.data.data || []);
-        setTotalUser(response.data.data || []);
+        const list = response.data.data || [];
+        setUsers(list);
+        setTotalUser(list);
+        setTotalUsersCount(response.data.pagination?.total ?? list.length);
         setTotalPages(response.data.pagination?.totalPages || 1);
       }
-    } catch (error) {
+    } catch {
       toast.error("Failed to load users");
     } finally {
       clearTimeout(safetyTimer);
@@ -142,11 +144,13 @@ const UserListPage = () => {
     try {
       const response = await adminApi.searchUsers(search);
       if (response.data.success) {
-        setUsers(response.data.results || []);
+        const results = response.data.results || [];
+        setUsers(results);
+        setTotalUsersCount(results.length);
         setTotalPages(1);
         setPage(1);
       }
-    } catch (error) {
+    } catch {
       setUsers([]);
     } finally {
       clearTimeout(safetyTimer);
@@ -186,11 +190,11 @@ const UserListPage = () => {
           user._id === userId ? { ...user, isBlocked: shouldBlock } : user
         )
       );
-      toastify.success(
+      toast.success(
         shouldBlock ? "User blocked successfully" : "User unblocked successfully"
       );
-    } catch (error) {
-      toastify.error("Failed to update user status");
+    } catch {
+      toast.error("Failed to update user status");
       fetchUsers();
     }
   };
@@ -207,7 +211,7 @@ const UserListPage = () => {
       } else {
         setUserOrders([]);
       }
-    } catch (error) {
+    } catch {
       setUserOrders([]);
     } finally {
       setOrderLoading(false);
@@ -223,7 +227,7 @@ const UserListPage = () => {
         if (res.data?.success) {
           setUserOrders(res.data.orders || []);
         }
-      } catch (err) {
+      } catch {
         // fail silently
       } finally {
         setOrderLoading(false);
@@ -236,19 +240,19 @@ const UserListPage = () => {
   };
 
   const statItems = [
-    { label: "Total Users", filterKey: "All", value: totalUser.length },
+    { label: "Total Users", filterKey: "All", value: totalUsersCount },
     {
-      label: "Active",
+      label: totalPages > 1 ? "Active (page)" : "Active",
       filterKey: "Active",
       value: totalUser.filter((u) => !u.isBlocked).length,
     },
     {
-      label: "Blocked",
+      label: totalPages > 1 ? "Blocked (page)" : "Blocked",
       filterKey: "Blocked",
       value: totalUser.filter((u) => u.isBlocked).length,
     },
     {
-      label: "Verified",
+      label: totalPages > 1 ? "Verified (page)" : "Verified",
       filterKey: "Verified",
       value: totalUser.filter((u) => u.isVerified).length,
     },
