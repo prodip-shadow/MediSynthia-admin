@@ -147,15 +147,20 @@ const Dashboard = () => {
           adminApi.getOrders(1, 10),
         ]);
 
-        const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+        const dhakaDateFormatter = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Asia/Dhaka",
+        });
+        const dhakaDayFormatter = new Intl.DateTimeFormat("en-US", {
+          timeZone: "Asia/Dhaka",
+          weekday: "short",
+        });
         const days = [];
         const bucketMap = new Map();
+        const now = Date.now();
         for (let i = 6; i >= 0; i--) {
-          const d = new Date();
-          d.setHours(0, 0, 0, 0);
-          d.setDate(d.getDate() - i);
-          const key = d.toISOString().slice(0, 10);
-          const entry = { day: dayNames[d.getDay()], sales: 0, orders: 0 };
+          const d = new Date(now - i * 86_400_000);
+          const key = dhakaDateFormatter.format(d);
+          const entry = { day: dhakaDayFormatter.format(d), sales: 0, orders: 0 };
           days.push(entry);
           bucketMap.set(key, entry);
         }
@@ -222,6 +227,8 @@ const Dashboard = () => {
             setOrderCount(ordersResult.value?.data?.totalOrders || 0);
           }
           setSalesData(days);
+          setWeeklySalesTotalOverride(null);
+          setWeeklyOrdersTotalOverride(null);
           throw statsResult.reason;
         }
       } catch (error) {
