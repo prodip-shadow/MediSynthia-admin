@@ -560,8 +560,6 @@ function OrderDetailsPage() {
     createdAt,
     guestInfo,
     isGuestOrder,
-    deliveryOtp,
-    deliveryVerificationCode,
   } = order;
 
   const isGuest = isGuestOrder || (!userId && guestInfo);
@@ -608,7 +606,7 @@ function OrderDetailsPage() {
         syncing={loading}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {(order.deliveryOtpRequired || deliveryOtp || deliveryVerificationCode) && (
+            {Boolean(order.deliveryOtpRequired) && (
               <span className="h-9 px-3 rounded-[8px] border border-neutral-900/[0.08] dark:border-white/[0.08] bg-white dark:bg-[#19191b] font-mono text-[12px] text-[#171717] dark:text-[#ededed] inline-flex items-center gap-1.5">
                 <KeyRound
                   className="w-3.5 h-3.5 text-[#059669] dark:text-[#10b981]"
@@ -619,7 +617,7 @@ function OrderDetailsPage() {
             )}
 
             {order.orderStatus !== "Delivered" &&
-              (order.deliveryOtpRequired || deliveryOtp || deliveryVerificationCode) && (
+              Boolean(order.deliveryOtpRequired) && (
                 <button
                   type="button"
                   onClick={handleConfirmDeliveryWithOtp}
@@ -1396,11 +1394,9 @@ function OrderDetailsPage() {
                   Delivery OTP
                 </span>
                 <span className="font-mono font-medium text-[#171717] dark:text-[#ededed]">
-                  {order.deliveryOtpRequired ||
-                  order.deliveryOtp ||
-                  order.deliveryVerificationCode
-                    ? "Enabled (Customer Only)"
-                    : "Enabled"}
+                  {order.deliveryOtpRequired
+                    ? "OTP required: yes"
+                    : "OTP required: no"}
                 </span>
               </div>
             </div>

@@ -127,6 +127,7 @@ export const adminApi = {
   // Orders
   getOrders: (page = 1, limit = 10) =>
     apiClient.get(`/order/admin/orders?page=${page}&limit=${limit}`),
+  getOrderStats: () => apiClient.get("/order/admin/stats"),
   getOrderById: (id) => apiClient.get(`/order/admin/orders/${id}`),
   getOrdersByUserId: (userId) =>
     apiClient.get(`/order/admin/user-orders/${userId}`),

@@ -92,6 +92,8 @@ const Dashboard = () => {
   const [loading, setLoading] = useState(true);
   const [failedMetrics, setFailedMetrics] = useState([]);
   const [salesData, setSalesData] = useState([]);
+  const [weeklySalesTotalOverride, setWeeklySalesTotalOverride] = useState(null);
+  const [weeklyOrdersTotalOverride, setWeeklyOrdersTotalOverride] = useState(null);
   const [recentUsers, setRecentUsers] = useState([]);
   const [recentRetailers, setRecentRetailers] = useState([]);
   const navigate = useNavigate();
@@ -140,10 +142,11 @@ const Dashboard = () => {
 
     const fetchOrders = async () => {
       try {
-        const res = await adminApi.getOrders(1, 100);
-        setOrderCount(res.data?.totalOrders || 0);
+        const [statsResult, ordersResult] = await Promise.allSettled([
+          adminApi.getOrderStats(),
+          adminApi.getOrders(1, 10),
+        ]);
 
-        const orders = res.data?.orders || [];
         const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
         const days = [];
         const bucketMap = new Map();
@@ -156,16 +159,63 @@ const Dashboard = () => {
           days.push(entry);
           bucketMap.set(key, entry);
         }
-        for (const order of orders) {
-          if (!order?.createdAt) continue;
-          const key = new Date(order.createdAt).toISOString().slice(0, 10);
-          const bucket = bucketMap.get(key);
-          if (bucket) {
-            bucket.orders += 1;
-            bucket.sales += Number(order.totalAmount || order.finalAmount || 0);
+
+        if (statsResult.status === "fulfilled") {
+          const payload =
+            statsResult.value?.data?.data || statsResult.value?.data || {};
+
+          if (typeof payload.totalOrders === "number") {
+            setOrderCount(payload.totalOrders);
+          } else if (ordersResult.status === "fulfilled") {
+            setOrderCount(ordersResult.value?.data?.totalOrders || 0);
           }
+
+          const rawDaily =
+            payload.salesData ||
+            payload.dailyStats ||
+            payload.weeklyStats ||
+            payload.last7Days ||
+            [];
+
+          if (Array.isArray(rawDaily) && rawDaily.length > 0) {
+            for (const item of rawDaily) {
+              const dateKey = item.date || item._id;
+              if (dateKey && bucketMap.has(String(dateKey).slice(0, 10))) {
+                const bucket = bucketMap.get(String(dateKey).slice(0, 10));
+                bucket.orders = Number(
+                  item.orders ?? item.orderCount ?? item.count ?? 0
+                );
+                bucket.sales = Number(
+                  item.sales ?? item.totalSales ?? item.revenue ?? 0
+                );
+              } else if (item.day) {
+                const match = days.find((d) => d.day === item.day);
+                if (match) {
+                  match.orders = Number(
+                    item.orders ?? item.orderCount ?? item.count ?? 0
+                  );
+                  match.sales = Number(
+                    item.sales ?? item.totalSales ?? item.revenue ?? 0
+                  );
+                }
+              }
+            }
+          }
+          setSalesData(days);
+
+          setWeeklySalesTotalOverride(
+            typeof payload.weeklySalesTotal === "number"
+              ? payload.weeklySalesTotal
+              : null
+          );
+          setWeeklyOrdersTotalOverride(
+            typeof payload.weeklyOrdersTotal === "number"
+              ? payload.weeklyOrdersTotal
+              : null
+          );
+        } else {
+          throw statsResult.reason;
         }
-        setSalesData(days);
       } catch (error) {
         recordFailure("orders", error);
       }
@@ -439,8 +489,10 @@ const Dashboard = () => {
       : []),
   ];
 
-  const weeklySalesTotal = salesData.reduce((sum, d) => sum + d.sales, 0);
-  const weeklyOrdersTotal = salesData.reduce((sum, d) => sum + d.orders, 0);
+  const weeklySalesTotal =
+    weeklySalesTotalOverride ?? salesData.reduce((sum, d) => sum + d.sales, 0);
+  const weeklyOrdersTotal =
+    weeklyOrdersTotalOverride ?? salesData.reduce((sum, d) => sum + d.orders, 0);
 
   return (
     <div className="w-full px-4 sm:px-8 lg:px-12 xl:px-16 py-6 sm:py-8">
