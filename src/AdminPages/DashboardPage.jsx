@@ -162,7 +162,10 @@ const Dashboard = () => {
 
         if (statsResult.status === "fulfilled") {
           const payload =
-            statsResult.value?.data?.data || statsResult.value?.data || {};
+            statsResult.value?.data?.stats ||
+            statsResult.value?.data?.data ||
+            statsResult.value?.data ||
+            {};
 
           if (typeof payload.totalOrders === "number") {
             setOrderCount(payload.totalOrders);
@@ -171,6 +174,7 @@ const Dashboard = () => {
           }
 
           const rawDaily =
+            payload.dailySales ||
             payload.salesData ||
             payload.dailyStats ||
             payload.weeklyStats ||
@@ -214,6 +218,10 @@ const Dashboard = () => {
               : null
           );
         } else {
+          if (ordersResult.status === "fulfilled") {
+            setOrderCount(ordersResult.value?.data?.totalOrders || 0);
+          }
+          setSalesData(days);
           throw statsResult.reason;
         }
       } catch (error) {
